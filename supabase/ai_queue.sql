@@ -39,6 +39,11 @@ returns jsonb language sql set search_path = '' as $$
   from public.ping_ai_jobs where owner = p_owner and id = p_id;
 $$;
 
+create or replace function public.ping_ai_my_job(p_id uuid)
+returns jsonb language sql security definer set search_path = '' as $$
+  select public.ping_ai_status(auth.uid(), p_id);
+$$;
+
 create or replace function public.ping_ai_enqueue(p_owner uuid, p_id uuid, p_prompt text)
 returns jsonb language plpgsql set search_path = '' as $$
 declare existing jsonb;
@@ -133,6 +138,8 @@ revoke all on function public.ping_ai_enqueue(uuid, uuid, text), public.ping_ai_
   from public, anon, authenticated;
 grant execute on function public.ping_ai_enqueue(uuid, uuid, text), public.ping_ai_status(uuid, uuid),
   public.ping_ai_claim(uuid), public.ping_ai_finish(uuid, uuid, text, text, integer) to service_role;
+revoke all on function public.ping_ai_my_job(uuid) from public, anon;
+grant execute on function public.ping_ai_my_job(uuid) to authenticated;
 select cron.schedule('ping-ai-worker', '10 seconds', 'select public.kick_ping_ai_worker()');
 select cron.schedule('ping-ai-cleanup', '15 * * * *',
   $$delete from public.ping_ai_jobs where finished_at < now() - interval '1 day';

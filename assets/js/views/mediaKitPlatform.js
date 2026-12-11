@@ -911,6 +911,7 @@ export function renderMediaKitPlatform(container, onShowToast) {
       btnBio.innerHTML = '<i class="ph-bold ph-spinner ph-spin"></i> Waiting for Ping AI…';
       const tone = q('#selectBioTone')?.value || 'Professional';
       const tags = q('#inputProfTags').value.split(',').map(t => t.trim()).filter(Boolean);
+      const originalBio = q('#inputProfBio').value;
       const newBio = await aiService.generateBio(q('#inputProfName').value.trim() || user.name, user.role, tags.length ? tags : user.tags, tone);
       isGeneratingBio = false;
       if (container.dataset.mount !== mountId) return; // left the screen meanwhile
@@ -919,6 +920,10 @@ export function renderMediaKitPlatform(container, onShowToast) {
       btnNow.disabled = false;
       btnNow.innerHTML = '<i class="ph-fill ph-magic-wand"></i> Write it for me';
       const inputBio = q('#inputProfBio');
+      if (inputBio.value !== originalBio) {
+        onShowToast('Your bio changed while Ping AI was writing. Your edits were kept.');
+        return;
+      }
       inputBio.value = newBio;
       setDirty(true);
       if (mode !== 'edit') setMode('edit');

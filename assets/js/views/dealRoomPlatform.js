@@ -57,18 +57,23 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
     loadingIcebreakers = true;
     updateIcebreakerBar();
     try {
-      icebreakers = await aiService.generateIcebreakers(
+      const suggestions = await aiService.generateIcebreakers(
         activeMatch.otherUser.name,
         activeMatch.otherUser.role,
         activeMatch.otherUser.tags || [],
         buildTranscript(activeMatch),
         (activeMatch.messages || []).some(m => m.type === 'proposal')
       );
+      if (key === lastIcebreakerKey) icebreakers = suggestions;
     } catch {
-      icebreakers = ["Love your recent work!", "What is your upcoming campaign availability?", "What are your rates for a reel?"];
+      if (key === lastIcebreakerKey) {
+        icebreakers = ["Love your recent work!", "What is your upcoming campaign availability?", "What are your rates for a reel?"];
+      }
     } finally {
-      loadingIcebreakers = false;
-      updateIcebreakerBar();
+      if (key === lastIcebreakerKey && container.dataset.mount === mountId) {
+        loadingIcebreakers = false;
+        updateIcebreakerBar();
+      }
     }
   }
 

@@ -20,18 +20,20 @@ export const aiService = {
       if (!session) return null;
       const id = crypto.randomUUID();
       let consecutiveErrors = 0;
-      let body = { action: 'enqueue', id, prompt };
+      let queued = false;
       const deadline = Date.now() + 21 * 60_000;
       while (Date.now() < deadline) {
-        const { data, error } = await supabase.functions.invoke('generate-ai-text', { body });
+        const { data, error, status } = queued
+          ? await supabase.rpc('ping_ai_my_job', { p_id: id })
+          : await supabase.functions.invoke('generate-ai-text', { body: { action: 'enqueue', id, prompt } });
         if (error) {
-          const status = error.context?.status;
-          if ((status && status < 500) || ++consecutiveErrors >= 3) throw error;
+          const httpStatus = status || error.context?.status;
+          if ((httpStatus && httpStatus < 500) || ++consecutiveErrors >= 3) throw error;
         } else {
           consecutiveErrors = 0;
           if (data?.text) return data.text;
           if (!['queued', 'running'].includes(data?.status)) return null;
-          body = { action: 'status', id };
+          queued = true;
         }
         await new Promise(resolve => setTimeout(resolve, 4000 + Math.random() * 2000));
       }
