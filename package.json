@@ -4,6 +4,8 @@
   "description": "Ping - hyperlocal creator-business marketplace (static site on Supabase + Vercel)",
   "main": "serve.js",
   "scripts": {
+    "test": "node --experimental-vm-modules --test tests/unit.test.mjs tests/dom.test.mjs",
+    "test:live": "node tests/live-integration.mjs",
     "start": "node serve.js",
     "dev": "node serve.js",
     "prod": "node serve.js --prod --port=3001"
@@ -16,5 +18,8 @@
     "ping"
   ],
   "author": "ReachUp Media",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "linkedom": "^0.18.15"
+  }
 }

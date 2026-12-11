@@ -16,6 +16,10 @@ create or replace function public.save_instagram_media_kit(
     set socials = socials || jsonb_build_object('instagram', p_username),
         social_stats = social_stats || jsonb_build_object(
           'instagramFollowers', p_followers::text,
+          'instagramSync', jsonb_build_object(
+            'username', p_username, 'followers', p_followers::text,
+            'updatedAt', floor(extract(epoch from now()) * 1000)::bigint
+          ),
           'updatedAt', floor(extract(epoch from now()) * 1000)::bigint
         )
     where id = p_user and role = 'INFLUENCER' and status <> 'BANNED'
@@ -31,3 +35,27 @@ revoke all on function public.save_instagram_media_kit(uuid, text, bigint, text)
   from public, anon, authenticated;
 grant execute on function public.save_instagram_media_kit(uuid, text, bigint, text)
   to service_role;
+
+-- Only a trusted server refresh can mint a synced-count label. Members may
+-- edit their count/handle, which makes it self-reported, but cannot forge or
+-- replace the last trusted snapshot. Normal profile saves preserve it.
+create or replace function public.protect_social_provenance()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    if tg_op = 'INSERT' then
+      if new.social_stats->'instagramSync' is not null then
+        raise exception 'Instagram sync details are managed by Ping';
+      end if;
+    elsif not (new.social_stats ? 'instagramSync') and old.social_stats ? 'instagramSync' then
+      -- Older clients can save without dropping the trusted snapshot.
+      new.social_stats := new.social_stats || jsonb_build_object('instagramSync', old.social_stats->'instagramSync');
+    elsif new.social_stats->'instagramSync' is distinct from old.social_stats->'instagramSync' then
+      raise exception 'Instagram sync details are managed by Ping';
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists profiles_social_provenance on public.profiles;
+create trigger profiles_social_provenance before insert or update on public.profiles
+  for each row execute function public.protect_social_provenance();

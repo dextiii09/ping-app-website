@@ -58,6 +58,13 @@ export function updatedAgo(ms) {
 
 // "Self-reported · updated 3 days ago"
 export function statsNote(user) {
+  const stats = user.socialStats || {};
+  const sync = stats.instagramSync;
+  if (sync && String(sync.followers) === String(stats.instagramFollowers)
+      && instagramUrl(sync.username) === instagramUrl(user.socials?.instagram)) {
+    const other = ['avgReelViews', 'avgEngagement', 'youtubeSubscribers'].some(k => has(stats[k]));
+    return `Instagram synced${sync.updatedAt ? ` · updated ${updatedAgo(sync.updatedAt)}` : ''}${other ? ' · other figures self-reported' : ''}`;
+  }
   const at = user.socialStats?.updatedAt;
   return `Self-reported${at ? ` · updated ${updatedAgo(at)}` : ''}`;
 }

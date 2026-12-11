@@ -5,7 +5,7 @@
 -- campaign whose dates overlap this one. Only answers for yourself.
 create or replace function public.has_date_clash(p_creator uuid, p_brief uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select p_creator = auth.uid() and exists (
+  select p_creator = auth.uid() and (exists (
     select 1
       from brief_applications oa
       join live_briefs ob on ob.id = oa.brief_id
@@ -13,7 +13,14 @@ returns boolean language sql stable security definer set search_path = public as
      where oa.creator_id = p_creator and oa.status = 'SELECTED' and oa.brief_id <> p_brief
        and daterange(coalesce(ob.starts_on, ob.ends_on, ob.deadline::date), coalesce(ob.ends_on, ob.deadline::date), '[]')
         && daterange(coalesce(nb.starts_on, nb.ends_on, nb.deadline::date), coalesce(nb.ends_on, nb.deadline::date), '[]')
-  );
+  ) or exists (
+    select 1 from public.profiles p
+    cross join lateral jsonb_array_elements(coalesce(to_jsonb(p)->'blocked_dates', '[]'::jsonb)) d
+    join public.live_briefs nb on nb.id = p_brief
+    where p.id = p_creator
+      and daterange((d->>'from')::date, (d->>'to')::date, '[]')
+       && daterange(coalesce(nb.starts_on, nb.ends_on, nb.deadline::date), coalesce(nb.ends_on, nb.deadline::date), '[]')
+  ));
 $$;
 revoke all on function public.has_date_clash(uuid, uuid) from public, anon;
 grant execute on function public.has_date_clash(uuid, uuid) to authenticated;
@@ -57,6 +64,10 @@ begin
   if me is null then raise exception 'Not signed in'; end if;
   if p_decision not in ('SELECT','REJECT') then raise exception 'Bad decision'; end if;
 
+  -- Serialize this talent's reviews across different campaigns as well as
+  -- locking the slot row below. Acquire before any row lock to avoid cycles.
+  perform pg_advisory_xact_lock(hashtextextended(p_creator::text, 0));
+
   select * into b from live_briefs where id = p_brief for update;
   if not found then raise exception 'Campaign not found'; end if;
   if b.brand_id <> me then raise exception 'Not your campaign'; end if;
@@ -95,6 +106,14 @@ begin
    where oa.creator_id = p_creator and oa.status = 'SELECTED' and oa.brief_id <> p_brief
      and daterange(coalesce(ob.starts_on, ob.ends_on, ob.deadline::date), coalesce(ob.ends_on, ob.deadline::date), '[]')
          && daterange(win_start, win_end, '[]');
+
+  select conflicts || coalesce(jsonb_agg(jsonb_build_object(
+      'title', 'Unavailable dates', 'starts_on', d->>'from', 'ends_on', d->>'to')), '[]'::jsonb)
+    into conflicts
+    from public.profiles p
+    cross join lateral jsonb_array_elements(coalesce(to_jsonb(p)->'blocked_dates', '[]'::jsonb)) d
+   where p.id = p_creator
+     and daterange((d->>'from')::date, (d->>'to')::date, '[]') && daterange(win_start, win_end, '[]');
 
   if jsonb_array_length(conflicts) > 0 then
     return jsonb_build_object('status', 'CONFLICT', 'conflicts', conflicts);

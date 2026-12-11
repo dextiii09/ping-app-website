@@ -83,10 +83,34 @@ export function campaignStatus(b) {
 
 export const STATUS_LABEL = { OPEN: 'Live', FILLED: 'Filled', CLOSED: 'Closed', ENDED: 'Ended' };
 
-// Same city = the last comma part of the location ("Sector 17, Chandigarh").
+// Detection stores "City, State"; manually entered locations can also contain
+// a neighbourhood and country. Never use a shared state as a city match.
+const REGIONS = new Set(('Andhra Pradesh|Arunachal Pradesh|Assam|Bihar|Chhattisgarh|Goa|Gujarat|Haryana|Himachal Pradesh|Jharkhand|Karnataka|Kerala|Madhya Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Orissa|Punjab|Rajasthan|Sikkim|Tamil Nadu|Telangana|Tripura|Uttar Pradesh|Uttarakhand|West Bengal|Jammu and Kashmir|Ladakh|Andaman and Nicobar Islands|Dadra and Nagar Haveli and Daman and Diu|Lakshadweep').toLowerCase().split('|'));
+function locationParts(value) {
+  const parts = String(value || '').split(',').map(p => p.trim()).filter(Boolean);
+  if (/^(india|bharat|in)$/i.test(parts.at(-1) || '')) parts.pop();
+  const region = REGIONS.has((parts.at(-1) || '').toLowerCase()) ? parts.pop().toLowerCase() : '';
+  const city = (parts.at(-1) || '').replace(/\s+(?:tahsil|tehsil|district)$/i, '').trim();
+  return { city, region };
+}
+
+export function cityName(location) {
+  return locationParts(location).city;
+}
+
 export function sameCity(a, b) {
-  const city = (loc) => String(loc || '').split(',').pop().trim().toLowerCase();
-  return !!city(a) && city(a) === city(b);
+  const left = locationParts(a);
+  const right = locationParts(b);
+  return !!left.city && left.city.toLowerCase() === right.city.toLowerCase()
+    && (!left.region || !right.region || left.region === right.region);
+}
+
+// Keep stored decisions intact; expired/closed pending applications are a
+// presentation state, shared by the list and actionable waiting counters.
+export function applicationStatus(application) {
+  if (application.status !== 'PENDING' || !application.brief) return application.status;
+  const status = campaignStatus(application.brief);
+  return status === 'FILLED' ? 'AUTO_REJECTED' : status === 'OPEN' ? 'PENDING' : status;
 }
 
 export function timeAgo(ms) {

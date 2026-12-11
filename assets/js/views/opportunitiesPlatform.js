@@ -5,7 +5,7 @@
 import { store } from '../state.js';
 import { escapeHtml } from '../domUtils.js';
 import { talentMeta, talentTypeOf, talentBadge, briefFitsTalent } from '../talentTypes.js';
-import { formatWindow, dueLabel, slotsLeft, sameCity, greeting, greetName } from '../campaignUtils.js';
+import { formatWindow, dueLabel, slotsLeft, sameCity, greeting, greetName, applicationStatus } from '../campaignUtils.js';
 import { brandSheetHtml } from './brandSheet.js';
 
 export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat, onNavigate, focusBriefId = null } = {}) {
@@ -41,7 +41,7 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
         </div>
         <div class="app-stats">
           <div class="app-stat" title="Open briefs you can apply to"><b>${all.length}</b><span>For you</span></div>
-          <div class="app-stat" title="Applications waiting for a decision"><b>${mine.filter(a => a.status === 'PENDING').length}</b><span>Waiting</span></div>
+          <div class="app-stat" title="Applications waiting for a decision"><b>${mine.filter(a => applicationStatus(a) === 'PENDING').length}</b><span>Waiting</span></div>
           <div class="app-stat" title="Campaigns brands connected with you for"><b class="is-lime">${mine.filter(a => a.status === 'SELECTED').length}</b><span>Connected</span></div>
           <div class="app-stat" title="Open chats with brands"><b>${store.getMatchesForCurrentUser().length}</b><span>Chats</span></div>
         </div>

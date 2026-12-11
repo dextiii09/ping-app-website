@@ -9,6 +9,7 @@
 // fails for any reason (not deployed yet, network error, etc.), so AI
 // features degrade gracefully rather than breaking.
 import { supabase } from './supabaseClient.js';
+import { sameCity as locationsMatch, cityName } from './campaignUtils.js';
 
 export const aiService = {
   // Calls the generate-ai-text Supabase Edge Function. It only accepts
@@ -81,7 +82,7 @@ export const aiService = {
     const hasHistory = transcript.trim().length > 0;
 
     const livePrompt = hasHistory
-      ? `Here is my recent Deal Room conversation with ${matchName} (${matchRole}) on Ping, a creator-business marketplace:\n\n${transcript}\n\nSuggest exactly 3 short, natural follow-up messages I could send next to keep this conversation moving toward a deal. Reference what was actually said where relevant. Return strictly 3 lines separated by newline, no numbering.`
+      ? `Here is my recent Deal Room conversation with ${matchName} (${matchRole}) on Ping, a creator-business marketplace:\n\n${transcript.slice(-1200)}\n\nSuggest exactly 3 short, natural follow-up messages I could send next to keep this conversation moving toward a deal. Reference what was actually said where relevant. Return strictly 3 lines separated by newline, no numbering.`
       : `Generate exactly 3 short, conversational icebreakers for reaching out to ${matchName} (${matchRole}) interested in ${tag} and ${tag2}. Return strictly 3 lines separated by newline.`;
 
     const liveResult = await this.callPingAI(livePrompt);
@@ -129,10 +130,9 @@ export const aiService = {
     const tagsA = userA?.tags || [];
     const tagsB = userB?.tags || [];
     const shared = tagsA.filter((t) => tagsB.includes(t));
-    const city = (loc) => (loc || '').split(',').pop().trim().toLowerCase();
-    const cityA = city(userA?.location);
-    const cityB = city(userB?.location);
-    const sameCity = !!cityA && cityA === cityB;
+    const cityA = cityName(userA?.location);
+    const cityB = cityName(userB?.location);
+    const sameCity = locationsMatch(userA?.location, userB?.location);
     const complementary = !!userA && !!userB && userA.role !== userB.role
       && ['INFLUENCER', 'BUSINESS'].includes(userA.role) && ['INFLUENCER', 'BUSINESS'].includes(userB.role);
     const rc = userB?.settings?.rateCard || {};
@@ -149,7 +149,7 @@ export const aiService = {
 
     const bits = [];
     if (shared.length) bits.push(`you both work in ${shared.join(' & ')}`);
-    if (sameCity) bits.push(`you're both in ${(userB.location || '').split(',').pop().trim()}`);
+    if (sameCity) bits.push(`you're both in ${cityB}`);
     const reason = bits.length
       ? `${score}% match: ${bits.join(' and ')}.`
       : `${score}% match: no shared niche or city yet, but worth a look if their work fits yours.`;
@@ -158,7 +158,7 @@ export const aiService = {
     insights.push(shared.length
       ? `Shared niche: ${shared.join(', ')}.`
       : `Different niches: they focus on ${tagsB.slice(0, 3).join(', ') || 'topics they haven\'t listed yet'}.`);
-    if (cityA && cityB) insights.push(sameCity ? `Both based in ${(userB.location || '').split(',').pop().trim()}.` : `They're in ${userB.location}; you're in ${userA.location}.`);
+    if (cityA && cityB) insights.push(sameCity ? `Both based in ${cityB}.` : `They're in ${userB.location}; you're in ${userA.location}.`);
     insights.push(userB?.verified ? 'Their identity is verified by Ping.' : 'Not verified yet.');
     insights.push(listsRates ? (userB.role === 'BUSINESS' ? 'They\'ve listed a budget range.' : 'They\'ve listed their rates.') : 'No rates listed yet. Ask in the Deal Room.');
 

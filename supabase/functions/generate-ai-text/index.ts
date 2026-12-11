@@ -5,8 +5,8 @@
 // keys), so deploy it with "Verify JWT" OFF.
 //
 // Providers, tried in order (any that has a key set):
-//   1. OpenRouter  - secret OPENROUTER_API_KEY, optional OPENROUTER_MODEL
-//   2. Gemini      - secret GEMINI_API_KEY, optional GEMINI_MODEL
+//   1. Gemini      - secret GEMINI_API_KEY, optional GEMINI_MODEL
+//   2. OpenRouter  - secret OPENROUTER_API_KEY, optional OPENROUTER_MODEL
 // If none answers, the app falls back to its built-in text.
 // (SUPABASE_URL and SUPABASE_ANON_KEY are provided automatically.)
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
@@ -19,30 +19,43 @@ const MAX_PROMPT = 2000;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-async function askOpenRouter(prompt: string): Promise<string | null> {
+async function askOpenRouter(prompt: string, failures: { provider: string; status: number }[]): Promise<string | null> {
   const key = Deno.env.get('OPENROUTER_API_KEY');
   if (!key) return null;
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${key}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://pingapp.site',
-      'X-Title': 'Ping',
-    },
-    body: JSON.stringify({
-      model: Deno.env.get('OPENROUTER_MODEL') ?? 'meta-llama/llama-3.3-70b-instruct:free',
-      messages: [{ role: 'user', content: prompt }],
-    }),
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  // Some models (e.g. Qwen) put their reasoning in <think>...</think>; drop it.
-  const text = String(data?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '');
-  return text.trim() || null;
+  const models = [...new Set([Deno.env.get('OPENROUTER_MODEL') || 'openrouter/free', 'openrouter/free'])];
+  for (const model of models) {
+    let res: Response;
+    try {
+      res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${key}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': 'https://pingapp.site',
+          'X-Title': 'Ping',
+        },
+        body: JSON.stringify({ model, max_tokens: 384, messages: [{ role: 'user', content: prompt }] }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      failures.push({ provider: 'openrouter', status: 504 });
+      continue;
+    }
+    if (!res.ok) {
+      failures.push({ provider: 'openrouter', status: res.status });
+      console.warn('Ping AI provider request failed', { provider: 'openrouter', status: res.status });
+      if ([401, 402, 403, 429].includes(res.status)) return null;
+      continue;
+    }
+    const data = await res.json();
+    // Drop reasoning tags returned by some models.
+    const text = String(data?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/gi, '');
+    if (text.trim()) return text.trim();
+  }
+  return null;
 }
 
-async function askGemini(prompt: string): Promise<string | null> {
+async function askGemini(prompt: string, failures: { provider: string; status: number }[]): Promise<string | null> {
   const key = Deno.env.get('GEMINI_API_KEY');
   if (!key) return null;
   const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.5-flash';
@@ -50,14 +63,15 @@ async function askGemini(prompt: string): Promise<string | null> {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
-  if (!res.ok) return null;
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 384 } }), signal: AbortSignal.timeout(15000) });
+  if (!res.ok) { failures.push({ provider: 'gemini', status: res.status }); return null; }
   const data = await res.json();
   return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
 }
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
 
   // Signed-in members only: Supabase Auth confirms the session token.
   const who = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, {
@@ -70,9 +84,10 @@ serve(async (req) => {
     return json({ error: `prompt (1-${MAX_PROMPT} chars) required` }, 400);
   }
 
-  for (const ask of [askOpenRouter, askGemini]) {
-    const text = await ask(prompt).catch(() => null);
+  const failures: { provider: string; status: number }[] = [];
+  for (const ask of [askGemini, askOpenRouter]) {
+    const text = await ask(prompt, failures).catch(() => null);
     if (text) return json({ text });
   }
-  return json({ error: 'no AI provider answered' }, 502);
+  return json({ error: 'Live writing is temporarily unavailable.', code: 'AI_PROVIDER_UNAVAILABLE', failures }, 502);
 });

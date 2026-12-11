@@ -443,10 +443,15 @@ class StateStore {
   // The talent's accepted campaigns whose dates overlap this brief.
   getScheduleConflicts(creatorId, brief) {
     const win = briefWindow(brief);
-    return this.applications
+    const booked = this.applications
       .filter(a => a.creatorId === creatorId && a.status === 'SELECTED' && a.briefId !== brief.id)
       .map(a => this.briefs.find(b => b.id === a.briefId) || a.brief)
       .filter(b => b && windowsOverlap(briefWindow(b), win));
+    const profile = creatorId === this.currentUser.id ? this.currentUser : this.users.find(u => u.id === creatorId);
+    const unavailable = blockedWindows(profile?.blockedDates)
+      .filter(w => windowsOverlap([w.start, w.end], win))
+      .map(w => ({ title: 'Unavailable dates', startsOn: w.start, endsOn: w.end }));
+    return [...booked, ...unavailable];
   }
 
   // Apply to a campaign with an optional pitch note (the fee is fixed, so

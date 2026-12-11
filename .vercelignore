@@ -11,3 +11,7 @@ SOCIAL_STATS_INTEGRATION_PLAN.md
 README.md
 package.json
 serve.js
+tests
+node_modules
+package-lock.json
+deno.lock

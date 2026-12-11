@@ -12,7 +12,7 @@ import { escapeHtml } from '../domUtils.js';
 import { displayPingScore } from '../pingScoreService.js';
 import { initCustomSelects } from '../customSelect.js';
 import { TALENT_TYPES, talentMeta, talentTypeOf, talentHighlights, talentLinks, portfolioOf, talentBadge, safeUrl } from '../talentTypes.js';
-import { campaignStatus, toDateInput, dateOnlyMs, startOfDay, briefWindow } from '../campaignUtils.js';
+import { campaignStatus, toDateInput, dateOnlyMs, startOfDay, briefWindow, cityName } from '../campaignUtils.js';
 import { audienceOf, statsNote, completeness } from '../profileKit.js';
 import { blockedWindows, upcoming, calendarHtml, rangeLabel } from '../availability.js';
 import { bindEmbeds } from '../embeds.js';
@@ -49,7 +49,7 @@ function handleProblem(h) {
 // "the", or a number. Only valid names; which are free is checked after.
 function handleIdeas(h, u) {
   const base = h.slice(0, 22).replace(/[._]+$/, '');
-  const city = String(u.location || '').split(',').pop().trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+  const city = cityName(u.location).toLowerCase().replace(/[^a-z0-9]/g, '');
   const talent = { INFLUENCER: 'creator', COMEDIAN: 'comedy', DJ: 'dj', BAND: 'music', ARTIST: 'art' }[talentTypeOf(u)] || '';
   const ideas = [
     city && `${base}.${city}`,
@@ -782,7 +782,12 @@ export function renderMediaKitPlatform(container, onShowToast) {
           if (instagramInput.value.trim() === (user.socials?.instagram || '')) instagramInput.value = data.username;
           if (followersInput.value.trim() === cleanStat(user.socialStats?.instagramFollowers)) followersInput.value = data.followers;
           user.socials = { ...user.socials, instagram: data.username };
-          user.socialStats = { ...user.socialStats, instagramFollowers: String(data.followers), updatedAt: data.updatedAt };
+          user.socialStats = { ...user.socialStats, ...(data.socialStats || {}), instagramFollowers: String(data.followers), updatedAt: data.updatedAt };
+          // Update derived audience content without replacing the editor:
+          // edits made while the request was in flight must survive.
+          const audience = container.querySelector('#mkAudience');
+          if (audience) audience.innerHTML = audienceHtml();
+          refreshSummary();
           onShowToast('Instagram follower count updated.');
         } catch {
           onShowToast('Could not refresh Instagram. Please try again.');
@@ -1144,10 +1149,17 @@ export function renderMediaKitPlatform(container, onShowToast) {
     });
 
     // Print
-    const modalKit = q('#modalPrintableMediaKit');
-    q('#btnExportMediaKit').onclick = () => modalKit.classList.add('active');
-    q('#closePrintableModal').onclick = () => modalKit.classList.remove('active');
-    q('#btnTriggerNativePrint').onclick = () => window.print();
+    q('#btnExportMediaKit').onclick = () => {
+      // Build at opening time so social refreshes cannot leave stale data
+      // in a hidden modal. Only saved profile data goes into the printout.
+      q('#modalPrintableMediaKit').outerHTML = printSheetHtml(
+        talentTypeOf(user), talentHighlights(user),
+        displayPingScore(user, { activeDeals: store.getMatchesForCurrentUser().length })
+      );
+      q('#closePrintableModal').onclick = () => q('#modalPrintableMediaKit').classList.remove('active');
+      q('#btnTriggerNativePrint').onclick = () => window.print();
+      q('#modalPrintableMediaKit').classList.add('active');
+    };
   }
 
   render();

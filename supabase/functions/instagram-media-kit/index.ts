@@ -112,7 +112,11 @@ Deno.serve(async (request) => {
       }),
     });
     if (!save.ok || await save.json() !== true) return json({ error: 'Could not save your Media Kit' }, 502);
-    return json({ connected: true, username: profile.username, followers: profile.followers_count, updatedAt: Date.now() });
+    const savedProfile = await fetch(`${base}/rest/v1/profiles?id=eq.${id}&select=social_stats`, { headers: serviceHeaders });
+    if (!savedProfile.ok) return json({ error: 'Could not read your refreshed Media Kit' }, 502);
+    const savedRows = await savedProfile.json();
+    const socialStats = savedRows[0]?.social_stats;
+    return json({ connected: true, username: profile.username, followers: profile.followers_count, updatedAt: socialStats?.updatedAt ?? Date.now(), socialStats });
   } catch {
     return json({ error: 'Could not connect Instagram' }, 502);
   }

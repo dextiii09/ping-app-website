@@ -3,7 +3,7 @@
 // not selected, or filled by others.
 import { store } from '../state.js';
 import { escapeHtml } from '../domUtils.js';
-import { formatWindow, timeAgo, windowsOverlap, briefWindow } from '../campaignUtils.js';
+import { formatWindow, timeAgo, windowsOverlap, briefWindow, applicationStatus } from '../campaignUtils.js';
 import { talentMeta, talentTypeOf, briefFitsTalent } from '../talentTypes.js';
 import { brandSheetHtml } from './brandSheet.js';
 
@@ -11,14 +11,16 @@ const STATUS = {
   PENDING: { label: 'Waiting', icon: 'ph-hourglass', cls: 'is-wait' },
   SELECTED: { label: 'Connected', icon: 'ph-check-circle', cls: 'is-yes' },
   REJECTED: { label: 'Not selected', icon: 'ph-x-circle', cls: 'is-no' },
-  AUTO_REJECTED: { label: 'Campaign filled', icon: 'ph-users-three', cls: 'is-no' }
+  AUTO_REJECTED: { label: 'Campaign filled', icon: 'ph-users-three', cls: 'is-no' },
+  ENDED: { label: 'Campaign ended', icon: 'ph-calendar-x', cls: 'is-no' },
+  CLOSED: { label: 'Campaign closed', icon: 'ph-lock', cls: 'is-no' }
 };
 
 const TABS = [
   { id: 'all', label: 'All', test: () => true },
-  { id: 'waiting', label: 'Waiting', test: (a) => a.status === 'PENDING' },
+  { id: 'waiting', label: 'Waiting', test: (a) => applicationStatus(a) === 'PENDING' },
   { id: 'selected', label: 'Connected', test: (a) => a.status === 'SELECTED' },
-  { id: 'closed', label: 'Not selected', test: (a) => a.status === 'REJECTED' || a.status === 'AUTO_REJECTED' }
+  { id: 'closed', label: 'Closed', test: (a) => ['REJECTED', 'AUTO_REJECTED', 'ENDED', 'CLOSED'].includes(applicationStatus(a)) }
 ];
 
 export function renderApplicationsPlatform(container, { onOpenChat, onNavigate } = {}) {
@@ -62,7 +64,7 @@ export function renderApplicationsPlatform(container, { onOpenChat, onNavigate }
 
   function row(a, selected) {
     const b = a.brief;
-    const st = STATUS[a.status] || STATUS.PENDING;
+    const st = STATUS[applicationStatus(a)] || STATUS.PENDING;
     const clash = a.status === 'SELECTED'
       ? selected.find(o => o.briefId !== a.briefId && windowsOverlap(briefWindow(o.brief), briefWindow(b)))
       : null;
@@ -86,7 +88,7 @@ export function renderApplicationsPlatform(container, { onOpenChat, onNavigate }
   // In a brand's sheet: where each of their open campaigns stands for me.
   function actionFor(c) {
     const app = store.getApplication(c.id);
-    const st = app && STATUS[app.status];
+    const st = app && STATUS[applicationStatus({ ...app, brief: c })];
     if (st) return `<span class="cm-pill ${st.cls}"><i class="ph-bold ${st.icon}"></i> ${st.label}</span>`;
     if (!briefFitsTalent(c.talentType, talentTypeOf(store.currentUser))) return `<span class="cm-pill">For ${escapeHtml(talentMeta(c.talentType).plural)}</span>`;
     if (store.getScheduleConflicts(store.currentUser.id, c).length) return '<span class="cm-pill is-no"><i class="ph-bold ph-calendar-x"></i> Date clash</span>';

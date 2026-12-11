@@ -54,15 +54,27 @@ node serve.js --prod --port=3001
 
 Pushing to `master` deploys to Vercel automatically.
 
+## Verify changes
+
+Run `npm ci` and `npm test` for the date/status/provenance checks and DOM regressions (including Instagram refresh during editing, printing, talent fields and cache clearing).
+
+Live integration tests require an authenticated Supabase CLI with access to the configured Ping project. In PowerShell, explicitly opt in with `$env:PING_QA_LIVE='1'`, then run `npm run test:live`. This creates disposable QA accounts, exercises member-facing APIs with member tokens, and deletes only those accounts afterwards. Admin approval, suspension and announcement tests run inside a rolled-back transaction. API keys remain in process memory. Do not use this as a load test.
+
+`node tests/email-smoke.mjs` with the same opt-in checks the notification email pipeline against Resend's delivery simulator. It installs the webhook if missing and retires duplicate hooks for the same email function. It does not send the test to members.
+
 ## Supabase setup
 
 1. In the Supabase SQL Editor, run in this order:
    - `supabase/schema.sql` (tables, policies, triggers);
    - `supabase/campaign_matching.sql` (campaign matching flow: talent types, slots, application statuses and `decide_application()`);
    - `supabase/extras.sql` (the `avatars` storage bucket for profile photos, announcements with `admin_broadcast()`, and proposal replies with `respond_to_proposal()`).
+   - `supabase/no_double_booking.sql` (serializes talent selection and checks booked/unavailable dates);
+   - `supabase/media_kit.sql` (public kits, unavailable dates and applicant free/busy);
+   - `supabase/instagram_media_kit.sql` (private Instagram credentials and trusted synced-count snapshots);
+   - `supabase/deal_agreements.sql` (accepted-proposal snapshots).
 
-   The last two are safe to run again.
+   The follow-up SQL files are safe to run again; `schema.sql` is the initial setup.
 2. Create the admin: sign up with the admin email, then run `supabase/admin_setup.sql`.
 3. Optional email notifications: follow the comments in `supabase/email_notifications.sql` and `supabase/functions/send-notification-email`.
-4. Ping AI: `supabase functions deploy generate-ai-text` and `supabase secrets set GEMINI_API_KEY=...`. Until then the app falls back to built-in text.
+4. Ping AI: deploy `generate-ai-text` with `--no-verify-jwt` (it validates each caller through Supabase Auth internally). Set `GEMINI_API_KEY` for Gemini, or `OPENROUTER_API_KEY` for OpenRouter. Gemini is preferred when configured; OpenRouter uses the configured model and falls back to its free-model router if that model is unavailable. Until a provider answers, the app falls back to built-in text. A successful single request does not establish concurrent-user capacity.
 5. Authentication → URL Configuration: Site URL `https://pingapp.site`, and add `https://pingapp.site/**` to Redirect URLs.
