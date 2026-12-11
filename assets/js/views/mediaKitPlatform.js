@@ -319,7 +319,7 @@ export function renderMediaKitPlatform(container, onShowToast) {
                   <option value="Hype">High-Energy / Hype</option>
                 </select>
                 <button type="button" class="btn-gold" id="btnTriggerAiBio"${isGeneratingBio ? ' disabled' : ''}>
-                  ${isGeneratingBio ? '<i class="ph-bold ph-spinner ph-spin"></i> Writing…' : '<i class="ph-fill ph-magic-wand"></i> Write it for me'}
+                  ${isGeneratingBio ? '<i class="ph-bold ph-spinner ph-spin"></i> Waiting for Ping AI…' : '<i class="ph-fill ph-magic-wand"></i> Write it for me'}
                 </button>
               </div>
             </div>
@@ -908,7 +908,7 @@ export function renderMediaKitPlatform(container, onShowToast) {
     btnBio.onclick = async () => {
       isGeneratingBio = true;
       btnBio.disabled = true;
-      btnBio.innerHTML = '<i class="ph-bold ph-spinner ph-spin"></i> Writing…';
+      btnBio.innerHTML = '<i class="ph-bold ph-spinner ph-spin"></i> Waiting for Ping AI…';
       const tone = q('#selectBioTone')?.value || 'Professional';
       const tags = q('#inputProfTags').value.split(',').map(t => t.trim()).filter(Boolean);
       const newBio = await aiService.generateBio(q('#inputProfName').value.trim() || user.name, user.role, tags.length ? tags : user.tags, tone);

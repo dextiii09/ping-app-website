@@ -18,9 +18,24 @@ export const aiService = {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return null;
-      const { data, error } = await supabase.functions.invoke('generate-ai-text', { body: { prompt } });
-      if (error) throw error;
-      return data?.text || null;
+      const id = crypto.randomUUID();
+      let consecutiveErrors = 0;
+      let body = { action: 'enqueue', id, prompt };
+      const deadline = Date.now() + 21 * 60_000;
+      while (Date.now() < deadline) {
+        const { data, error } = await supabase.functions.invoke('generate-ai-text', { body });
+        if (error) {
+          const status = error.context?.status;
+          if ((status && status < 500) || ++consecutiveErrors >= 3) throw error;
+        } else {
+          consecutiveErrors = 0;
+          if (data?.text) return data.text;
+          if (!['queued', 'running'].includes(data?.status)) return null;
+          body = { action: 'status', id };
+        }
+        await new Promise(resolve => setTimeout(resolve, 4000 + Math.random() * 2000));
+      }
+      return null;
     } catch (err) {
       console.warn('AI live call fallback:', err);
       return null;

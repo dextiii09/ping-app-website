@@ -69,25 +69,92 @@ async function askGemini(prompt: string, failures: { provider: string; status: n
   return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
 }
 
+const rpc = async (name: string, body: object) => {
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const res = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/rpc/ping_ai_${name}`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`Ping AI queue ${name} failed (${res.status})`);
+  return res.json();
+};
+
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+type Job = { id: string; prompt: string; lease: string; attempts: number };
+
+async function work(job: Job) {
+  const failures: { provider: string; status: number }[] = [];
+  let provider = 'gemini';
+  const text = await askGemini(job.prompt, failures).catch(() => {
+    failures.push({ provider, status: 504 });
+    return null;
+  });
+  const retry = failures.some(f => f.status === 429) ? 65 : failures.some(f => f.status >= 500) ? 15 : 0;
+  let result = text;
+  if (!result && (!retry || job.attempts >= 3)) {
+    provider = 'openrouter';
+    result = await askOpenRouter(job.prompt, failures).catch(() => null);
+  }
+  await rpc('finish', {
+    p_id: job.id, p_lease: job.lease, p_text: result,
+    p_provider: result ? provider : null, p_retry_seconds: retry,
+  });
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
 
-  // Signed-in members only: Supabase Auth confirms the session token.
-  const who = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, {
-    headers: { Authorization: req.headers.get('Authorization') ?? '', apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '' },
-  }).catch(() => null);
-  if (!who || !who.ok) return json({ error: 'sign in required' }, 401);
+  try {
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== 'object') return json({ error: 'invalid request' }, 400);
+    if (body.action === 'work') {
+      if (typeof body.token !== 'string' || !uuid.test(body.token)) return json({ error: 'invalid dispatch' }, 401);
+      const jobs: Job[] = await rpc('claim', { p_token: body.token });
+      await Promise.all(jobs.map(work));
+      return json({ processed: jobs.length });
+    }
 
-  const { prompt } = await req.json().catch(() => ({}));
-  if (typeof prompt !== 'string' || prompt.length === 0 || prompt.length > MAX_PROMPT) {
-    return json({ error: `prompt (1-${MAX_PROMPT} chars) required` }, 400);
-  }
+    const who = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/user`, {
+      headers: { Authorization: req.headers.get('Authorization') ?? '', apikey: Deno.env.get('SUPABASE_ANON_KEY') ?? '' },
+      signal: AbortSignal.timeout(8000),
+    }).catch(() => null);
+    if (!who || !who.ok) return json({ error: 'sign in required' }, 401);
+    const { id: owner } = await who.json();
 
-  const failures: { provider: string; status: number }[] = [];
-  for (const ask of [askGemini, askOpenRouter]) {
-    const text = await ask(prompt, failures).catch(() => null);
-    if (text) return json({ text });
+    const legacy = body.action === undefined;
+    if (legacy ? body.id !== undefined : typeof body.id !== 'string' || !uuid.test(body.id)) {
+      return json({ error: 'valid job ID required' }, 400);
+    }
+    const params = { p_owner: owner, p_id: legacy ? crypto.randomUUID() : body.id };
+    if (body.action === 'status') {
+      const job = await rpc('status', params);
+      return job ? json(job) : json({ error: 'job not found' }, 404);
+    }
+    if (!legacy && body.action !== 'enqueue') return json({ error: 'invalid action' }, 400);
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    if (!prompt || prompt.length > MAX_PROMPT) {
+      return json({ error: `prompt (1-${MAX_PROMPT} chars) required` }, 400);
+    }
+    let job = await rpc('enqueue', { ...params, p_prompt: prompt });
+    if (!job) return json({ error: 'job ID in use' }, 409);
+    if (job.status === 'full') return json({ error: 'Ping AI queue is busy. Try again shortly.' }, 429);
+    if (!legacy) return json(job, job.status === 'queued' ? 202 : 200);
+
+    // Older tabs still expect a text response to a single request.
+    for (let poll = 0; poll < 9 && ['queued', 'running'].includes(job?.status); poll++) {
+      await pause(2000);
+      job = await rpc('status', params);
+    }
+    if (job?.status === 'succeeded') return json({ text: job.text });
+    if (job?.status === 'failed') return json({ error: 'Live writing is temporarily unavailable.' }, 502);
+    return json(job, 202);
+  } catch (error) {
+    console.warn('Ping AI queue error', error instanceof Error ? error.message : 'unknown error');
+    return json({ error: 'Ping AI is temporarily unavailable.' }, 503);
   }
-  return json({ error: 'Live writing is temporarily unavailable.', code: 'AI_PROVIDER_UNAVAILABLE', failures }, 502);
 });

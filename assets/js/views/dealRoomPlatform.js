@@ -252,7 +252,7 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
         <div style="font-size:11.5px; font-weight:800; color:var(--gold); display:flex; align-items:center; gap:6px; white-space:nowrap;">
           <i class="ph-fill ph-sparkle"></i> Ping AI suggests
         </div>
-        <div style="font-size:12px; color:var(--text-dim);">Thinking of something to say…</div>
+        <div style="font-size:12px; color:var(--text-dim);">Waiting for Ping AI suggestions…</div>
       </div>
 
       <!-- Input Form -->
@@ -331,7 +331,7 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
           <i class="ph-fill ph-sparkle"></i> Ping AI suggests
         </div>
         <div style="font-size:12px; color:var(--text-dim); display:flex; align-items:center; gap:6px;">
-          <i class="ph-bold ph-spinner ph-spin"></i> Thinking of something to say…
+          <i class="ph-bold ph-spinner ph-spin"></i> Waiting for Ping AI suggestions…
         </div>
       `;
       return;
