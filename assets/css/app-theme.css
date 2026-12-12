@@ -619,7 +619,20 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
 /* New campaign form */
 .cm-create { max-width: 640px; }
 .cm-create-head { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; padding-right: 36px; }
-#cmCreateForm, #cmApplyForm { display: flex; flex-direction: column; gap: 18px; }
+#cmCreateForm, #cmPublishForm, #cmApplyForm { display: flex; flex-direction: column; gap: 18px; }
+#cmCreateForm[hidden], #cmCreateReview[hidden] { display: none; }
+body:has(.cm-create-overlay.active) .platform-nav { visibility: hidden; }
+.cm-create-review-summary { padding: 16px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--bg-surface); }
+.cm-create-review-summary h3 { margin: 0; font-size: 20px; font-weight: 600; }
+.cm-create-review-description { margin: 8px 0 0; color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+.cm-create-review-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.cm-create-review-facts dt { color: var(--text-dim); font-size: 12px; margin-bottom: 3px; }
+.cm-create-review-facts dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.cm-create-publish-note, #cmPublishError { margin: 0; }
+.cm-create-publish-note { color: var(--text-muted); font-size: 13px; }
+.cm-create-review-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+.cm-create-review-actions button { justify-content: center; }
+.cm-create-review-actions .btn-glass { padding-inline: 12px; }
 .cm-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cm-opt { text-transform: none; letter-spacing: 0; color: var(--text-dim); }
 .cm-help { font-size: 12px; color: var(--text-dim); }
@@ -662,8 +675,10 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
 
 /* Talent: apply */
 .cm-apply { max-width: 560px; }
+body:has(.cm-brief-overlay.active) .platform-nav { visibility: hidden; }
 .cm-apply-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; padding-right: 36px; }
-.cm-apply-head img { width: 52px; height: 52px; border-radius: 16px; object-fit: cover; }
+.cm-apply-head img { flex: none; width: 52px; height: 52px; border-radius: 16px; object-fit: cover; }
+.cm-apply-head > div { min-width: 0; overflow-wrap: anywhere; }
 .cm-apply-head span { font-size: 13px; color: var(--text-muted); }
 .cm-apply-head .app-modal-title { font-size: 22px; }
 .cm-apply-terms { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--border-subtle); }
@@ -672,8 +687,12 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
 .cm-apply-terms span { font-family: var(--lp-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
 .cm-apply-terms b { font-size: 15px; font-weight: 600; color: var(--text-pure); }
 .cm-apply-terms b.is-lime { color: var(--gold); }
-.cm-apply-fixed { display: flex; align-items: flex-start; gap: 8px; margin: 14px 0; font-size: 13px; line-height: 1.5; color: var(--text-muted); }
-.cm-apply-fixed i { margin-top: 2px; color: var(--gold); }
+.cm-brief-scope { margin: 18px 0; }
+.cm-brief-scope h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.cm-brief-scope p, .cm-review-brief p { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm-review-brief { margin-top: 12px; }
+.cm-review-brief summary { cursor: pointer; color: var(--gold); font-size: 13px; }
+.cm-review-brief p { margin-top: 8px; }
 .cm-apply .cm-clash-hint { margin-bottom: 14px; }
 .cm-apply-note { margin: -6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-dim); text-align: center; }
 
@@ -975,6 +994,20 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
 .mk-todo-item { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 13px; border: 1px dashed var(--border-medium); border-radius: 999px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--text-muted); cursor: pointer; transition: border-color 0.2s, color 0.2s, background-color 0.2s; }
 .mk-todo-item i { font-size: 12px; color: var(--gold); }
 .mk-todo-item:hover { border-style: solid; border-color: var(--gold); background: rgba(230, 255, 26, 0.05); color: var(--text-pure); }
+.mk-setup { width: 100%; }
+.mk-setup-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+.mk-setup-step > :is(button, span) {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface);
+  color: var(--text-muted); font: inherit; font-size: 13px; text-align: left;
+}
+.mk-setup-step button { justify-content: space-between; border-color: var(--border-gold); color: var(--text-pure); cursor: pointer; }
+.mk-setup-step button:hover { background: rgba(230, 255, 26, 0.07); }
+.mk-setup-step i { flex: none; color: var(--gold); }
+.mk-setup-optional { margin-top: 10px; color: var(--text-muted); font-size: 13px; }
+.mk-setup-optional summary { width: fit-content; min-height: 40px; padding: 11px 4px; cursor: pointer; }
+.mk-setup-optional summary:hover { color: var(--text-pure); }
+.mk-setup-optional .mk-todo { margin-top: 4px; }
 
 /* Edit / Preview */
 .mk-modes { display: inline-flex; gap: 4px; max-width: 100%; margin-bottom: 20px; padding: 4px; border: 1px solid var(--border-subtle); border-radius: 999px; background: rgba(255, 255, 255, 0.03); }
@@ -1254,6 +1287,8 @@ body.mk-dirty .ping-update { bottom: 92px; }
   .mk-progress { padding: 16px; }
   .mk-progress-top { min-width: 0; }
   .mk-ring { width: 54px; height: 54px; }
+  .mk-setup .mk-ring span { font-size: 11px; }
+  .mk-setup-steps { grid-template-columns: 1fr; gap: 6px; margin-top: 12px; }
   .mk-modes { display: flex; width: 100%; }
   .mk-mode { flex: 1; justify-content: center; min-height: 40px; padding: 0 10px; }
   .mk-card, .mk-identity { padding: 20px; }

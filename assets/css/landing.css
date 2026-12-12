@@ -304,7 +304,18 @@ html.lenis, html.lenis body { height: auto; }
     linear-gradient(180deg, rgba(10, 10, 10, 0.75) 0%, rgba(10, 10, 10, 0) 16%);
 }
 .lp-hero-inner { position: relative; z-index: 2; padding-top: 56px; }
-.lp-hero-kicker { margin-bottom: 30px; padding-top: 0; color: var(--lp-ink); }
+.lp-hero-kicker { flex-wrap: wrap; gap: 6px 12px; max-width: 100%; margin-bottom: 30px; padding-top: 0; color: var(--lp-ink); }
+.lp-hero-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border: 1px solid rgba(230, 255, 26, 0.28);
+  border-radius: 999px;
+  background: rgba(230, 255, 26, 0.08);
+  color: var(--lp-lime);
+  white-space: nowrap;
+}
 .lp-live { position: relative; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--lp-lime); animation: lp-live 2s infinite; }
 @keyframes lp-live {
   0% { box-shadow: 0 0 0 0 rgba(230, 255, 26, 0.55); }

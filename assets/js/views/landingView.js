@@ -155,7 +155,10 @@ function markup({ skipIntro, touch }) {
         <div class="lp-hero-media"><canvas class="lp-hero-map" aria-hidden="true"></canvas></div>
         <div class="lp-hero-shade" aria-hidden="true"></div>
         <div class="lp-container lp-hero-inner">
-          <p class="lp-hero-kicker lp-kicker"><span class="lp-live"></span> Pilot now open · free for creators &amp; brands</p>
+          <p class="lp-hero-kicker lp-kicker">
+            <span class="lp-hero-status"><span class="lp-live" aria-hidden="true"></span>Early access</span>
+            <span>Free for creators &amp; brands</span>
+          </p>
           <h1 class="lp-hero-title">
             <span class="lp-line">Local brands.</span>
             <span class="lp-line">Local creators.</span>

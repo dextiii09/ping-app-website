@@ -561,7 +561,7 @@ class PingPlatform {
         break;
 
       case 'mediakit':
-        this.currentViewCleanup = renderMediaKitPlatform(this.viewportEl, (msg) => this.showToast(msg));
+        this.currentViewCleanup = renderMediaKitPlatform(this.viewportEl, (msg) => this.showToast(msg), payload);
         break;
 
       case 'ops':

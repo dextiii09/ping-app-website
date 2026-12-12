@@ -99,6 +99,18 @@ test('Media Kit section shortcuts keep edits and scroll to their controls', asyn
   h.cleanup();
 });
 
+test('Media Kit setup separates the three basics from optional details', async () => {
+  const h = await mediaKitHarness();
+  const q = selector => h.container.querySelector(selector);
+  assert.equal(q('.mk-setup .mk-ring span').textContent, '2 of 3');
+  assert.equal(q('.mk-setup-optional').hasAttribute('open'), false);
+  const sample = q('.mk-setup-step button');
+  assert.equal(sample.textContent.trim(), 'Add one work sample');
+  sample.dispatchEvent(new h.window.Event('click', { bubbles: true }));
+  assert.equal(h.scrolledTo(), 'mkWork');
+  h.cleanup();
+});
+
 test('Deal Room shows campaign and proposal context and keeps a draft across updates', async () => {
   const h = await mediaKitHarness('dealRoomPlatform');
   const match = { id: 'match', users: ['qa', 'brand'], otherUser: { id: 'brand', name: 'QA Brand' },
@@ -124,12 +136,67 @@ test('Deal Room shows campaign and proposal context and keeps a draft across upd
   stop();
 });
 
+test('a campaign can be reviewed and edited before publishing once', async () => {
+  const h = await mediaKitHarness('campaignsPlatform');
+  h.store.applications = [];
+  h.store.getMyCampaigns = () => [];
+  h.store.pendingApplicantsCount = () => 0;
+  h.store.getApplicantsForBrief = () => [];
+  let campaign;
+  let finishPublish;
+  let attempted = 0;
+  const publish = new Promise(resolve => { finishPublish = resolve; });
+  h.store.createBrief = async data => {
+    attempted++;
+    campaign = { ...data, id: 'cafe', budget: '₹6,000', endsOn: Date.now() + 86400000 };
+    await publish;
+    return campaign;
+  };
+  h.store.getBrief = () => campaign;
+  const stop = h.namespace.renderCampaignsPlatform(h.container);
+  const q = selector => h.container.querySelector(selector);
+  const fire = (selector, type = 'click') => q(selector).dispatchEvent(new h.window.Event(type, { bubbles: true, cancelable: true }));
+
+  fire('[data-cm="new"]');
+  fire('#cmCreateForm', 'submit');
+  assert.match(q('[data-err="title"]').textContent, /title/);
+  q('#cmTitle').value = 'Café shoot';
+  q('#cmDesc').value = 'Film the new seasonal menu.';
+  q('#cmDeliv').value = '1 Reel and 2 Stories';
+  q('#cmFee').value = '5000';
+  q('#cmSlots').value = '2';
+  q('#cmEnd').value = '2099-12-31';
+  fire('[data-cm="close-layer"]');
+  fire('[data-cm="new"]');
+  assert.equal(q('#cmTitle').value, 'Café shoot');
+  fire('#cmCreateForm', 'submit');
+  assert.equal(q('#cmCreateForm').hidden, true);
+  assert.match(q('#cmCreateReview .cm-total').textContent, /₹10,000 total/);
+  assert.equal(attempted, 0);
+
+  fire('[data-cm="edit-draft"]');
+  assert.equal(q('#cmDesc').value, 'Film the new seasonal menu.');
+  q('#cmFee').value = '6000';
+  fire('#cmCreateForm', 'submit');
+  assert.match(q('#cmCreateReview .cm-total').textContent, /₹12,000 total/);
+  fire('#cmPublishForm', 'submit');
+  fire('#cmPublishForm', 'submit');
+  assert.equal(attempted, 1);
+  assert.equal(campaign.fee, 6000);
+  finishPublish();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(q('.cm-review-title').textContent, 'Café shoot');
+  assert.match(q('.cm-review-brief').textContent, /1 Reel and 2 Stories/);
+  stop();
+});
+
 test('Discover suggests a bookable brief and links pending cards to their application', async () => {
   const h = await mediaKitHarness('opportunitiesPlatform');
-  const brief = { id: 'new', title: 'Café shoot', brandName: 'QA Café', brandId: 'cafe', budget: '₹2,000', slots: 2, endsOn: Date.now() + 86400000, tags: [] };
+  const brief = { id: 'new', title: 'Café shoot', description: 'Film the coffee launch. Include a behind-the-scenes clip and send the edit by Friday.', brandName: 'QA Café', brandId: 'cafe', budget: '₹2,000', slots: 2, endsOn: Date.now() + 86400000, tags: [] };
   const applied = { ...brief, id: 'pending', title: 'Already applied' };
   const unavailable = { ...brief, id: 'clash', title: 'Date clash' };
   h.store.getOpenBriefsForTalent = () => [applied, unavailable, brief];
+  h.store.getBrief = id => h.store.getOpenBriefsForTalent().find(item => item.id === id);
   h.store.getMyApplications = () => [{ briefId: applied.id, brief: applied, status: 'PENDING' }];
   h.store.getApplication = id => id === applied.id ? { status: 'PENDING' } : null;
   h.store.getScheduleConflicts = (_, item) => item === unavailable ? [{}] : [];
@@ -137,8 +204,28 @@ test('Discover suggests a bookable brief and links pending cards to their applic
   const stop = h.namespace.renderOpportunitiesPlatform(h.container, { onNavigate: (...args) => { navigation = args; } });
   assert.equal(h.container.querySelector('.dashboard-action button').dataset.nextBrief, brief.id);
   assert.match(h.container.querySelector('[data-brief="new"] .cm-card-summary').textContent, /₹2,000/);
+  h.container.querySelector('.dashboard-action button').dispatchEvent(new h.window.Event('click', { bubbles: true }));
+  assert.equal(h.container.querySelector('.cm-brief-scope p').textContent, brief.description);
+  assert.match(h.container.querySelector('#cmApplyForm').textContent, /Send application/);
+  h.container.querySelector('[data-close]').dispatchEvent(new h.window.Event('click', { bubbles: true }));
   h.container.querySelector('[data-brief="pending"] [data-go]').dispatchEvent(new h.window.Event('click', { bubbles: true }));
   assert.deepEqual(navigation, ['applications', applied.id]);
+  stop();
+});
+
+test('Discover offers the most recent chat or a specific Media Kit step when no briefs match', async () => {
+  const h = await mediaKitHarness('opportunitiesPlatform');
+  h.store.getMatchesForCurrentUser = () => [
+    { id: 'older', lastActive: 1, otherUser: { name: 'Older contact' } },
+    { id: 'recent', lastActive: 2, otherUser: { name: 'QA Café' } }
+  ];
+  const stop = h.namespace.renderOpportunitiesPlatform(h.container);
+  assert.equal(h.container.querySelector('.dashboard-action button').dataset.chat, 'recent');
+  assert.match(h.container.querySelector('.dashboard-action h2').textContent, /QA Café/);
+  h.store.getMatchesForCurrentUser = () => [];
+  h.notify();
+  assert.equal(h.container.querySelector('.dashboard-action button').dataset.go, 'mediakit');
+  assert.ok(h.container.querySelector('.dashboard-action button').dataset.mediaKitTarget);
   stop();
 });
 

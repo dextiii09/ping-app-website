@@ -15,7 +15,7 @@ import { TALENT_TYPES, talentMeta, talentTypeOf, talentBadge } from '../talentTy
 import { dashboardAction } from './dashboardAction.js';
 import {
   campaignStatus, STATUS_LABEL, formatWindow, feeAmount, formatINR, slotsLeft,
-  toDateInput, greeting, greetName
+  toDateInput, dateOnlyMs, greeting, greetName
 } from '../campaignUtils.js';
 
 export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, focusBriefId = null } = {}) {
@@ -27,6 +27,8 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
   let conflictFor = null; // creator id shown in the scheduling-clash dialog
   let busyMap = {};       // creator id -> busy windows (booked / unavailable days)
   let busyKey = null;     // which campaign + applicants busyMap was loaded for
+  let createDraft = null;
+  let publishing = false;
 
   container.innerHTML = '<div class="cm-main"></div><div class="cm-layer"></div>';
   const main = container.querySelector('.cm-main');
@@ -131,8 +133,6 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
     let primary;
     if (st === 'OPEN' && c.pending > 0) {
       primary = `<button class="btn-gold" data-cm="review" data-id="${escapeHtml(b.id)}"><i class="ph-bold ph-users-three"></i> Review ${c.pending} applicant${c.pending === 1 ? '' : 's'}</button>`;
-    } else if (st === 'OPEN') {
-      primary = `<button class="btn-glass" disabled><i class="ph-bold ph-hourglass"></i> Waiting for applicants</button>`;
     } else {
       primary = `<button class="btn-glass" data-cm="review" data-id="${escapeHtml(b.id)}">View campaign</button>`;
     }
@@ -176,8 +176,15 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
           <button class="cm-back" data-cm="back"><i class="ph-bold ph-arrow-left"></i> Campaigns</button>
           <div class="cm-review-meta">
             <div class="cm-review-tags">${statusPill(b)}${talentBadge(b.talentType)}</div>
-            <h1 class="cm-review-title">${escapeHtml(b.title)}</h1>
+            <h1 class="cm-review-title" tabindex="-1">${escapeHtml(b.title)}</h1>
             <p class="cm-review-sub">${escapeHtml(b.budget)} fixed · ${escapeHtml(formatWindow(b))} · ${escapeHtml(b.location || '')}</p>
+            ${b.description || b.deliverables ? `
+              <details class="cm-review-brief"${!pending.length ? ' open' : ''}>
+                <summary>Posted brief</summary>
+                ${b.description ? `<p>${escapeHtml(b.description)}</p>` : ''}
+                ${b.deliverables ? `<p><strong>Deliverables</strong><br>${escapeHtml(b.deliverables)}</p>` : ''}
+              </details>
+            ` : ''}
           </div>
           <div class="cm-slotmeter">
             <span>Slots</span>
@@ -191,7 +198,7 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
             ${pending.length && st === 'OPEN' ? `
               <div class="cm-apps-head">
                 <h2><b>${pending.length}</b> waiting for you</h2>
-                <p>In the order they applied</p>
+                <p>Connect fills one slot and opens a chat. Applicants are shown in the order they applied.</p>
               </div>
               <ul class="cm-apps">${pending.map(applicantRow).join('')}</ul>
             ` : deckDone(b, st, c)}
@@ -372,7 +379,11 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
   // ─── Overlays ────────────────────────────────────────────────────────────
 
   function closeLayer() {
+    if (publishing) return;
+    const closingCreate = createDraft && layer.firstElementChild === createDraft;
     layer.innerHTML = '';
+    main.inert = false;
+    if (closingCreate) main.querySelector('[data-cm="new"]')?.focus({ preventScroll: true });
   }
 
   function openConflict(app, conflicts) {
@@ -437,18 +448,24 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
   // ─── New campaign ────────────────────────────────────────────────────────
 
   function openCreate() {
+    main.inert = true;
+    if (createDraft) {
+      layer.replaceChildren(createDraft);
+      showCreateDetails();
+      return;
+    }
     const me = store.currentUser;
     const today = toDateInput(Date.now());
     const types = [...TALENT_TYPES, talentMeta('ANY')];
     layer.innerHTML = `
-      <div class="platform-modal-backdrop active cm-overlay">
-        <div class="platform-modal-window cm-create">
+      <div class="platform-modal-backdrop active cm-overlay cm-create-overlay">
+        <div class="platform-modal-window cm-create" role="dialog" aria-modal="true" aria-labelledby="cmCreateTitle" aria-describedby="cmCreateStep">
           <button class="platform-modal-close" data-cm="close-layer" aria-label="Close">&times;</button>
           <div class="cm-create-head">
             <div class="app-modal-icon"><i class="ph-fill ph-megaphone-simple"></i></div>
             <div>
-              <h2 class="app-modal-title">New <em>campaign</em></h2>
-              <div class="app-modal-sub">Talent near you applies with one tap. You Connect with the ones you want, and each Connect opens a chat.</div>
+              <h2 class="app-modal-title" id="cmCreateTitle" tabindex="-1">New <em>campaign</em></h2>
+              <div class="app-modal-sub" id="cmCreateStep">1 of 2 · Campaign details</div>
             </div>
           </div>
 
@@ -527,13 +544,27 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
               </div>
             </div>
 
-            <button type="submit" class="btn-gold cm-submit">Publish campaign</button>
+            <button type="submit" class="btn-gold cm-submit">Review campaign <i class="ph-bold ph-arrow-right" aria-hidden="true"></i></button>
           </form>
+          <div id="cmCreateReview" hidden></div>
         </div>
       </div>`;
+    createDraft = layer.firstElementChild;
+    showCreateDetails();
+  }
+
+  function showCreateStep(reviewing) {
+    layer.querySelector('#cmCreateForm').hidden = reviewing;
+    layer.querySelector('#cmCreateReview').hidden = !reviewing;
+    layer.querySelector('#cmCreateStep').textContent = reviewing ? '2 of 2 · Review & publish' : '1 of 2 · Campaign details';
+    const dialog = layer.querySelector('.cm-create');
+    dialog.scrollTop = 0;
+    layer.querySelector('#cmCreateTitle').focus({ preventScroll: true });
+  }
+
+  function showCreateDetails() {
+    showCreateStep(false);
     updateTotal();
-    const title = layer.querySelector('#cmTitle');
-    if (title && window.matchMedia('(hover: hover)').matches) title.focus();
   }
 
   function updateTotal() {
@@ -551,7 +582,7 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
     if (el) el.textContent = text || '';
   }
 
-  async function submitCreate(form) {
+  function readCreateData() {
     const v = (id) => (layer.querySelector(`#${id}`)?.value || '').trim();
     const data = {
       title: v('cmTitle'),
@@ -570,7 +601,7 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
       title: data.title ? '' : 'Give the campaign a title.',
       description: data.description ? '' : 'Tell talent what it\'s about.',
       deliverables: data.deliverables ? '' : 'What should they deliver? e.g. 1 Reel + 2 Stories',
-      fee: data.fee >= 1 ? '' : 'Set the fixed fee per person.',
+      fee: Number.isSafeInteger(data.fee) && data.fee >= 1 ? '' : 'Set a whole-rupee fee of at least ₹1 per person.',
       endsOn: !data.endsOn ? 'Pick the deadline or event date.' : data.endsOn < today ? 'That date has passed.' : '',
       startsOn: data.startsOn && data.endsOn && data.startsOn > data.endsOn ? 'The start must be on or before the deadline.' : '',
       location: data.location ? '' : 'Where is it? This decides who sees it first.'
@@ -578,36 +609,90 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
     Object.entries(errors).forEach(([k, t]) => setErr(k, t));
     const firstBad = Object.keys(errors).find(k => errors[k]);
     if (firstBad) {
+      showCreateDetails();
       const field = layer.querySelector(`[data-err="${firstBad}"]`)?.closest('.cm-field');
       field?.querySelector('input, textarea')?.focus();
-      return;
+      return null;
     }
+    return data;
+  }
 
+  function openCreateReview() {
+    const data = readCreateData();
+    if (!data) return;
+    const dates = formatWindow({ startsOn: dateOnlyMs(data.startsOn), endsOn: dateOnlyMs(data.endsOn) });
+    layer.querySelector('#cmCreateReview').innerHTML = `
+      <form id="cmPublishForm">
+        <div class="cm-create-review-summary">
+          <h3>${escapeHtml(data.title)}</h3>
+          <p class="cm-create-review-description">${escapeHtml(data.description)}</p>
+          <dl class="cm-create-review-facts">
+            <div><dt>Deliverables</dt><dd>${escapeHtml(data.deliverables)}</dd></div>
+            <div><dt>Who can apply</dt><dd>${escapeHtml(talentMeta(data.talentType).label)}</dd></div>
+            <div><dt>Dates</dt><dd>${escapeHtml(dates)}</dd></div>
+            <div><dt>Location</dt><dd>${escapeHtml(data.location)}</dd></div>
+            ${data.tags.length ? `<div><dt>Categories</dt><dd>${escapeHtml(data.tags.join(', '))}</dd></div>` : ''}
+          </dl>
+        </div>
+        <div class="cm-total"><span>${formatINR(data.fee)} per person × ${data.slots} ${data.slots === 1 ? 'slot' : 'slots'}</span><b>${formatINR(data.fee * data.slots)} total</b></div>
+        <p class="cm-create-publish-note">Once published, eligible talent can see the brief and apply.</p>
+        <p id="cmPublishError" class="cm-err" role="alert"></p>
+        <div class="cm-create-review-actions">
+          <button type="button" class="btn-glass" data-cm="edit-draft">Edit details</button>
+          <button type="submit" class="btn-gold cm-submit">Publish campaign</button>
+        </div>
+      </form>`;
+    showCreateStep(true);
+  }
+
+  async function publishCreate(form) {
+    if (publishing || form.closest('[hidden]')) return;
+    const data = readCreateData();
+    if (!data) return;
     const btn = form.querySelector('.cm-submit');
+    const error = form.querySelector('#cmPublishError');
+    publishing = true;
+    error.textContent = '';
     btn.disabled = true;
+    form.querySelector('[data-cm="edit-draft"]').disabled = true;
     btn.textContent = 'Publishing…';
+    let campaign;
     try {
-      await store.createBrief(data);
-      closeLayer();
-      toast('Campaign published. Talent can apply now.');
-      render();
+      campaign = await store.createBrief(data);
     } catch (err) {
       console.error('createBrief failed:', err);
-      btn.disabled = false;
-      btn.textContent = 'Publish campaign';
-      toast("Couldn't publish the campaign. Please try again.");
+      if (form.isConnected) {
+        btn.disabled = false;
+        form.querySelector('[data-cm="edit-draft"]').disabled = false;
+        btn.textContent = 'Publish campaign';
+        error.textContent = "Couldn't publish the campaign. Your draft is still here. Try again.";
+      }
+      return;
+    } finally {
+      publishing = false;
     }
+    createDraft = null;
+    if (!layer.isConnected) return;
+    closeLayer();
+    reviewId = campaign.id;
+    mode = 'review';
+    render();
+    main.querySelector('.cm-review-title')?.focus();
+    toast('Campaign published. Talent can apply now.');
   }
 
   async function detect(btn) {
     const input = layer.querySelector('#cmLoc');
+    const initialLocation = input.value;
+    const canUpdate = () => input.isConnected && !input.closest('[hidden]') && input.value === initialLocation;
     btn.disabled = true;
     try {
       const { label } = await detectLocation();
+      if (!canUpdate()) return;
       input.value = label;
       setErr('location', '');
     } catch (err) {
-      setErr('location', err.message);
+      if (canUpdate()) setErr('location', err.message);
     } finally {
       btn.disabled = false;
     }
@@ -616,6 +701,7 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
   // ─── Events ──────────────────────────────────────────────────────────────
 
   function onClick(e) {
+    if (publishing) return;
     const el = e.target.closest('[data-cm], [data-talent], [data-niche], [data-step]');
     if (!el) return;
     if (el.hasAttribute('data-talent')) {
@@ -638,6 +724,7 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
     const action = el.getAttribute('data-cm');
     const id = el.getAttribute('data-id');
     if (action === 'new') openCreate();
+    else if (action === 'edit-draft') showCreateDetails();
     else if (action === 'review') { mode = 'review'; reviewId = id; closeLayer(); render(); window.scrollTo({ top: 0 }); }
     else if (action === 'back') { mode = 'list'; reviewId = null; closeLayer(); render(); }
     else if (action === 'picked') openPicked(id);
@@ -659,14 +746,24 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
   }
 
   function onSubmit(e) {
-    if (e.target.id !== 'cmCreateForm') return;
-    e.preventDefault();
-    submitCreate(e.target);
+    if (e.target.id === 'cmCreateForm') {
+      e.preventDefault();
+      if (publishing || e.target.hidden) return;
+      openCreateReview();
+    } else if (e.target.id === 'cmPublishForm') {
+      e.preventDefault();
+      publishCreate(e.target);
+    }
+  }
+
+  function onKeydown(e) {
+    if (e.key === 'Escape' && layer.querySelector('.cm-create-overlay') && !publishing) closeLayer();
   }
 
   container.addEventListener('click', onClick);
   container.addEventListener('input', onInput);
   container.addEventListener('submit', onSubmit);
+  container.addEventListener('keydown', onKeydown);
 
   function render() {
     if (mode === 'review') renderReview();
@@ -678,7 +775,7 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
   // New applicants and decisions arrive live. Don't redraw while a decision
   // is being saved; the decision flow redraws itself when it's done.
   const unsubscribe = store.subscribe(() => {
-    if (!busy) render();
+    if (!busy && !publishing) render();
   });
 
   return () => {
@@ -686,6 +783,7 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
     container.removeEventListener('click', onClick);
     container.removeEventListener('input', onInput);
     container.removeEventListener('submit', onSubmit);
+    container.removeEventListener('keydown', onKeydown);
     disarmPass();
   };
 }

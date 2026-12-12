@@ -20,6 +20,11 @@ import { applicantCardHtml, brandProfileHtml } from './profileCards.js';
 
 const MAX_PHOTOS = 6;
 const MAX_LINKS = 4;
+const CREATOR_BASICS = [
+  { key: 'location', label: 'Add your location', doneLabel: 'Location added' },
+  { key: 'bio', label: 'Write a short bio', doneLabel: 'Bio added' },
+  { key: 'work', label: 'Add one work sample', doneLabel: 'Work sample added' }
+];
 const RESERVED = ['admin', 'administrator', 'ping', 'pingapp', 'support', 'help', 'team', 'official', 'login', 'signup', 'join', 'about', 'privacy', 'terms', 'api', 'www', 'mail', 'root', 'null', 'undefined'];
 
 const INDUSTRIES = ['Food & Beverage', 'Fashion & Apparel', 'Fitness & Health', 'Beauty & Wellness', 'Tech', 'Lifestyle', 'Events'];
@@ -60,7 +65,7 @@ function handleIdeas(h, u) {
   return [...new Set(ideas.filter(s => s && s !== h && !handleProblem(s)))];
 }
 
-export function renderMediaKitPlatform(container, onShowToast) {
+export function renderMediaKitPlatform(container, onShowToast, focusSection = null) {
   let user = store.currentUser;
   const mountId = container.dataset.mount;
   let mode = 'edit';
@@ -115,19 +120,50 @@ export function renderMediaKitPlatform(container, onShowToast) {
     return !!String(u.bio || '').trim() && (links.some(Boolean) || detailLinks.length > 0);
   }
 
-  function progressHtml() {
+  function progressHtml(optionalOpen = false) {
     const { percent, items } = completeness(user);
     const missing = items.filter(i => !i.done);
-    const what = isCreator() ? 'media kit' : 'profile';
+    const todoHtml = (steps) => `<div class="mk-todo">${steps.map(i => `<button type="button" class="mk-todo-item" data-jump="${i.target}"><i class="ph-bold ph-plus" aria-hidden="true"></i>${escapeHtml(i.label)}</button>`).join('')}</div>`;
+
+    if (isCreator()) {
+      const hasSample = talentLinks(user).length > 0 || !!safeUrl(user.talentDetails?.featuredWork);
+      const basics = CREATOR_BASICS.map(({ key, label, doneLabel }) => {
+        const { done, target } = items.find(i => i.key === key);
+        return { label, doneLabel, done: done || (key === 'work' && hasSample), target };
+      });
+      const completed = basics.filter(i => i.done).length;
+      const ready = completed === basics.length;
+      const optional = missing.filter(i => !CREATOR_BASICS.some(basic => basic.key === i.key));
+      return `
+        <section class="mk-setup" aria-labelledby="mkSetupTitle">
+          <div class="mk-progress-top">
+            <div class="mk-ring" style="--p:${Math.round(completed / basics.length * 100)}"><span>${completed} of ${basics.length}</span></div>
+            <div class="mk-progress-text">
+              <b id="mkSetupTitle">${ready ? 'Media Kit basics ready' : 'Media Kit quick setup'}</b>
+              <span>${ready ? 'Preview your kit to see what brands will see.' : 'Start with these three details so brands can get to know you.'}</span>
+            </div>
+          </div>
+          <ul class="mk-setup-steps" role="list">
+            ${basics.map(i => `<li class="mk-setup-step${i.done ? ' is-done' : ''}">
+              ${i.done ? `<span><i class="ph-bold ph-check" aria-hidden="true"></i>${i.doneLabel}</span>` : `<button type="button" data-jump="${i.target}">${i.label}<i class="ph-bold ph-arrow-down-right" aria-hidden="true"></i></button>`}
+            </li>`).join('')}
+          </ul>
+          ${optional.length ? `<details class="mk-setup-optional"${optionalOpen ? ' open' : ''}>
+            <summary>Optional details</summary>
+            ${todoHtml(optional)}
+          </details>` : ''}
+        </section>`;
+    }
+
     return `
       <div class="mk-progress-top">
         <div class="mk-ring" style="--p:${percent}"><span>${percent}%</span></div>
         <div class="mk-progress-text">
-          <b>${percent === 100 ? `Your ${what} is complete` : `Your ${what} is ${percent}% done`}</b>
-          <span>${percent === 100 ? (isCreator() ? 'Brands see everything they need.' : 'Creators see everything they need.') : (isCreator() ? 'Complete media kits get more Connects.' : 'A complete profile helps creators trust your campaigns.')}</span>
+          <b>${percent === 100 ? 'Your profile is complete' : `Your profile is ${percent}% done`}</b>
+          <span>${percent === 100 ? 'Creators see everything they need.' : 'A complete profile helps creators trust your campaigns.'}</span>
         </div>
       </div>
-      ${missing.length ? `<div class="mk-todo">${missing.map(i => `<button type="button" class="mk-todo-item" data-jump="${i.target}"><i class="ph-bold ph-plus"></i>${escapeHtml(i.label)}</button>`).join('')}</div>` : ''}`;
+      ${missing.length ? todoHtml(missing) : ''}`;
   }
 
   function previewHtml() {
@@ -208,6 +244,7 @@ export function renderMediaKitPlatform(container, onShowToast) {
     if (container.dataset.mount !== mountId) return;
     user = store.currentUser;
     const creator = isCreator();
+    const optionalOpen = container.querySelector('.mk-setup-optional')?.open;
     const talentType = creator ? talentTypeOf(user) : null;
     const highlights = creator ? talentHighlights(user) : [];
     const typeLinks = creator ? talentLinks(user).filter(l => !portfolioOf(user).some(p => p.url === l.url)) : [];
@@ -238,7 +275,7 @@ export function renderMediaKitPlatform(container, onShowToast) {
         <button type="button" role="tab" class="mk-mode${mode === 'preview' ? ' is-on' : ''}" data-mode="preview" aria-selected="${mode === 'preview'}"><i class="ph-bold ph-eye"></i> ${creator ? 'Preview as a brand' : 'Preview as a creator'}</button>
       </div>
 
-      <div class="glass-box mk-progress" id="mkProgress">${progressHtml()}</div>
+      <div class="glass-box mk-progress" id="mkProgress">${progressHtml(optionalOpen)}</div>
       <div class="mk-preview" id="mkPreview"${mode === 'preview' ? '' : ' hidden'}>${previewHtml()}</div>
 
       <div class="media-kit-grid" id="mkEdit"${mode === 'edit' ? '' : ' hidden'}>
@@ -365,7 +402,8 @@ export function renderMediaKitPlatform(container, onShowToast) {
 
             <div>
               <label for="inputProfBio">${creator ? 'Bio' : 'About your business'}</label>
-              <textarea id="inputProfBio" rows="4" maxlength="1000" placeholder="${creator ? 'Who you are, what you make and who follows you.' : 'What you do, where you are and the kind of creators you like working with.'}">${escapeHtml(user.bio || '')}</textarea>
+              <textarea id="inputProfBio" rows="4" maxlength="1000"${creator ? ' aria-describedby="mkBioHelp"' : ''} placeholder="${creator ? 'Who you are, what you make and who follows you.' : 'What you do, where you are and the kind of creators you like working with.'}">${escapeHtml(user.bio || '')}</textarea>
+              ${creator ? '<p class="mk-section-help" id="mkBioHelp">Write at least 60 characters about what you make or perform.</p>' : ''}
             </div>
 
             ${creator ? `
@@ -495,7 +533,7 @@ export function renderMediaKitPlatform(container, onShowToast) {
 
   function refreshSummary() {
     const progress = container.querySelector('#mkProgress');
-    if (progress) progress.innerHTML = progressHtml();
+    if (progress) progress.innerHTML = progressHtml(progress.querySelector('.mk-setup-optional')?.open);
     const preview = container.querySelector('#mkPreview');
     if (preview) preview.innerHTML = previewHtml();
   }
@@ -670,7 +708,8 @@ export function renderMediaKitPlatform(container, onShowToast) {
     const handleInput = id === 'mkPublic' && container.querySelector('#mkHandle');
     const focusable = isField ? el
       : handleInput && !handleInput.value ? handleInput
-        : el.querySelector('input:not([type="hidden"]):not([type="file"]), textarea, select');
+        : el.querySelector('input:not([type="hidden"]):not([type="file"]), textarea, select')
+          || (id === 'mkWork' && el.querySelector('#mkAddWork'));
     if (focusable) setTimeout(() => focusable.focus({ preventScroll: true }), 350);
     // A short glow around the field (or card) the checklist item points to.
     const box = isField ? (el.closest('.mk-cols > div, .mk-cols-3 > div') || el.parentElement) : el;
@@ -1130,6 +1169,11 @@ export function renderMediaKitPlatform(container, onShowToast) {
   }
 
   render();
+  if (focusSection) {
+    requestAnimationFrame(() => {
+      if (container.dataset.mount === mountId) jumpTo(focusSection, false);
+    });
+  }
 
   const cleanup = () => {
     window.removeEventListener('beforeunload', onBeforeUnload);
