@@ -38,7 +38,7 @@ async function mediaKitHarness(view = 'mediaKitPlatform') {
     notify: () => onStoreChange?.(), scrolledTo: () => scrollTarget };
 }
 
-test('Instagram refresh updates audience and print sheet without losing an in-flight edit', async () => {
+test('Instagram refresh updates audience without losing an in-flight edit', async () => {
   const h = await mediaKitHarness();
   const q = selector => h.container.querySelector(selector);
   const pending = q('#mkRefreshInstagram').onclick();
@@ -51,13 +51,6 @@ test('Instagram refresh updates audience and print sheet without losing an in-fl
   assert.equal(q('#inputProfBio').value, 'Unsaved edit made while Instagram is refreshing.');
   assert.match(q('#mkAudience').textContent, /243/);
   assert.match(q('#mkAudience').textContent, /Instagram synced/);
-  q('#btnExportMediaKit').onclick();
-  const printable = q('#modalPrintableMediaKit');
-  assert.match(printable.textContent, /243/);
-  assert.doesNotMatch(printable.textContent, /247|5 weeks ago|Unsaved edit made/);
-  assert.equal(printable.classList.contains('active'), true);
-  q('#closePrintableModal').onclick();
-  assert.equal(q('#modalPrintableMediaKit').classList.contains('active'), false);
   h.cleanup();
 });
 

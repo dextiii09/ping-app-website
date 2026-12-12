@@ -227,10 +227,9 @@ export function renderMediaKitPlatform(container, onShowToast) {
           <h1 class="section-title">${creator ? 'Your media <em>kit</em>' : 'Your brand <em>profile</em>'}</h1>
           <p class="section-subtitle">${creator ? 'This is what brands see when you apply. Keep it up to date.' : 'This is what creators see when they look at your campaigns.'}</p>
         </div>
-        ${creator ? `
+        ${creator && user.publicKit && handle ? `
           <div class="mk-head-actions">
-            ${user.publicKit && handle ? '<button type="button" class="btn-glass" data-copy-link><i class="ph-bold ph-link"></i> Copy link</button>' : ''}
-            <button type="button" class="btn-gold" id="btnExportMediaKit"><i class="ph-bold ph-printer"></i> Print / PDF</button>
+            <button type="button" class="btn-glass" data-copy-link><i class="ph-bold ph-link"></i> Copy link</button>
           </div>` : ''}
       </div>
 
@@ -470,50 +469,12 @@ export function renderMediaKitPlatform(container, onShowToast) {
         </div>
       </div>
 
-      ${creator ? printSheetHtml(talentType, highlights, myPingScore) : ''}
     `;
 
     setDirty(false);
     initCustomSelects(container);
     bindEmbeds(container.querySelector('#mkPreview'));
     bindEvents();
-  }
-
-  function printSheetHtml(talentType, highlights, myPingScore) {
-    const aud = audienceOf(user);
-    const handle = user.publicKit && user.handle ? `${window.location.host}/@${user.handle}` : '';
-    return `
-      <div class="platform-modal-backdrop" id="modalPrintableMediaKit">
-        <div class="platform-modal-window" style="max-width:700px;">
-          <button class="platform-modal-close" id="closePrintableModal" aria-label="Close">&times;</button>
-          <div class="mk-sheet">
-            <div class="mk-sheet-head">
-              <div class="mk-sheet-id">
-                <img src="${escapeHtml(user.avatar)}" alt="">
-                <div>
-                  <b>${escapeHtml(user.name)}</b>
-                  <span>${escapeHtml(user.company || user.jobTitle || '')}${talentType ? ` · ${escapeHtml(talentMeta(talentType).label)}` : ''}</span>
-                  <em>${escapeHtml(user.location || '')}${user.verified ? ' · Verified on Ping' : ''}</em>
-                </div>
-              </div>
-              <div class="mk-sheet-score"><strong>${myPingScore}</strong><span>PingScore™</span></div>
-            </div>
-            ${user.bio ? `<p class="mk-sheet-bio">${escapeHtml(user.bio)}</p>` : ''}
-            ${talentType !== 'INFLUENCER' && highlights.length ? `
-              <div class="mk-print-stats">${highlights.map(h => `<div><b>${escapeHtml(h.value)}</b><span>${escapeHtml(h.label)}</span></div>`).join('')}</div>` : ''}
-            ${aud.length ? `
-              <div class="mk-print-stats">${aud.map(a => `<div><b>${escapeHtml(a.value)}</b><span>${escapeHtml(a.short)}</span></div>`).join('')}</div>
-              <p class="mk-sheet-note">${escapeHtml(statsNote(user))}</p>` : ''}
-            ${user.settings?.rateCard && Object.values(user.settings.rateCard).some(Boolean) ? `
-              <div class="mk-sheet-rates">${[['Reel', user.settings.rateCard.reel], ['Story sequence', user.settings.rateCard.storySequence], ['Store / event visit', user.settings.rateCard.eventAppearance]].filter(r => r[1]).map(r => `<span>${escapeHtml(r[0])} <b>${escapeHtml(r[1])}</b></span>`).join('')}</div>` : ''}
-            <div class="mk-sheet-tags">${(user.tags || []).filter(t => NICHE_TAGS.includes(t)).map(t => `<span>#${escapeHtml(t)}</span>`).join('')}</div>
-            ${handle ? `<p class="mk-sheet-link">${escapeHtml(handle)}</p>` : ''}
-          </div>
-          <div class="mk-sheet-actions">
-            <button class="btn-gold" id="btnTriggerNativePrint"><i class="ph-bold ph-printer"></i> Print / Save as PDF</button>
-          </div>
-        </div>
-      </div>`;
   }
 
   // ─── Unsaved changes ───────────────────────────────────────────────────
@@ -1166,18 +1127,6 @@ export function renderMediaKitPlatform(container, onShowToast) {
       }
     });
 
-    // Print
-    q('#btnExportMediaKit').onclick = () => {
-      // Build at opening time so social refreshes cannot leave stale data
-      // in a hidden modal. Only saved profile data goes into the printout.
-      q('#modalPrintableMediaKit').outerHTML = printSheetHtml(
-        talentTypeOf(user), talentHighlights(user),
-        displayPingScore(user, { activeDeals: store.getMatchesForCurrentUser().length })
-      );
-      q('#closePrintableModal').onclick = () => q('#modalPrintableMediaKit').classList.remove('active');
-      q('#btnTriggerNativePrint').onclick = () => window.print();
-      q('#modalPrintableMediaKit').classList.add('active');
-    };
   }
 
   render();

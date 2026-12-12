@@ -457,22 +457,6 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
   .app-empty-actions > :is(.btn-gold, .btn-glass) { padding-inline: 10px; font-size: 12px; }
 }
 
-/* Media kit "Print / Save as PDF": print only the kit card, in its real
-   colours. Scoped to while the kit is open, so printing anything else in the
-   app is unaffected. */
-@media print {
-  @page { margin: 12mm; }
-  body:has(#modalPrintableMediaKit.active) > :not(#platformViewport),
-  body:has(#modalPrintableMediaKit.active) #platformViewport > :not(#modalPrintableMediaKit),
-  #modalPrintableMediaKit .platform-modal-close,
-  #modalPrintableMediaKit #btnTriggerNativePrint { display: none !important; }
-  body:has(#modalPrintableMediaKit.active) #platformViewport { margin: 0 !important; padding: 0 !important; max-width: none !important; }
-  #modalPrintableMediaKit.active { position: static !important; display: block !important; padding: 0 !important; background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-  #modalPrintableMediaKit .platform-modal-window { max-width: none !important; max-height: none !important; overflow: visible !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; animation: none !important; }
-  #modalPrintableMediaKit .platform-modal-window > div { break-inside: avoid; }
-  #modalPrintableMediaKit, #modalPrintableMediaKit * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-}
-
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /* CAMPAIGN MATCHING FLOW: campaigns (brand), discover + applications (talent) */
 /* ═══════════════════════════════════════════════════════════════════════════ */
@@ -864,7 +848,7 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
 /* ═══════════════════════════════════════════════════════════════════════════ */
 /* Side-by-side field rows (media kit, proposal) may shrink below their
    content's natural width, and stack on phones (see below). */
-.app-cols > *, .mk-print-stats > * { min-width: 0; }
+.app-cols > * { min-width: 0; }
 .deal-back { display: none; }
 
 @media (max-width: 1024px) {
@@ -959,8 +943,7 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
   .deal-proposal-status { letter-spacing: 0.04em; }
 }
 
-/* Phones: forms open as sheets from the bottom of the screen, field rows
-   stack, and the printable kit's stats wrap onto two rows. */
+/* Phone modals open as bottom sheets with stacked form fields. */
 @media (max-width: 560px) {
   .platform-modal-backdrop { align-items: flex-end; padding: 0; }
   .platform-modal-window { width: 100%; max-width: none; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); padding: 24px 18px calc(24px + env(safe-area-inset-bottom, 0px)); border-bottom: 0; border-radius: 24px 24px 0 0; }
@@ -969,7 +952,6 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
   .platform-modal-backdrop:has(> .cm-dialog) { align-items: center; padding: 16px; }
   .platform-modal-window.cm-dialog { border-bottom: 1px solid var(--border-medium); border-radius: 24px; }
   .app-cols { grid-template-columns: minmax(0, 1fr) !important; }
-  .mk-print-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
 @keyframes app-sheet-in { from { opacity: 0; transform: translateY(48px); } }
 
@@ -1179,30 +1161,6 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
 body.mk-dirty .platform-toast { bottom: 92px; }
 body.mk-dirty .ping-update { bottom: 92px; }
 
-/* Printable media kit */
-.mk-sheet { padding: 32px; border: 1px solid var(--gold); border-radius: 20px; background: linear-gradient(135deg, #181712 0%, #0c0c10 100%); box-shadow: 0 0 50px rgba(230, 255, 26, 0.18); }
-.mk-sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
-.mk-sheet-id { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.mk-sheet-id img { flex: none; width: 68px; height: 68px; border: 2px solid var(--gold); border-radius: 50%; object-fit: cover; }
-.mk-sheet-id div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.mk-sheet-id b { font-size: 24px; font-weight: 600; letter-spacing: -0.03em; color: #fff; overflow-wrap: anywhere; }
-.mk-sheet-id span { font-size: 13.5px; font-weight: 600; color: var(--gold); }
-.mk-sheet-id em { font-family: var(--font-main); font-size: 12px; font-style: normal; color: var(--text-muted); }
-.mk-sheet-score { flex: none; text-align: right; }
-.mk-sheet-score strong { display: block; font-size: 32px; font-weight: 600; line-height: 1; color: var(--gold); }
-.mk-sheet-score span { font-family: var(--lp-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
-.mk-sheet-bio { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: var(--text-muted); white-space: pre-line; }
-.mk-print-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px; margin-bottom: 12px; padding: 16px; border-radius: 14px; background: rgba(0, 0, 0, 0.5); }
-.mk-print-stats div { text-align: center; }
-.mk-print-stats b { display: block; font-size: 17px; font-weight: 700; color: #fff; }
-.mk-print-stats span { font-size: 10.5px; color: var(--text-dim); }
-.mk-sheet-note { margin: -2px 0 16px; font-family: var(--lp-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-dim); }
-.mk-sheet-rates { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 16px; font-size: 13px; color: var(--text-muted); }
-.mk-sheet-rates b { color: var(--text-pure); }
-.mk-sheet-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.mk-sheet-tags span { padding: 3px 10px; border-radius: 999px; background: rgba(230, 255, 26, 0.1); font-size: 11px; color: var(--gold); }
-.mk-sheet-link { margin: 16px 0 0; font-family: var(--lp-mono); font-size: 12px; color: var(--gold); }
-.mk-sheet-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px; }
 
 /* Applicant card extras: busy on your dates, self-reported note, players */
 .cm-busy { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.4; }
@@ -1314,8 +1272,6 @@ body.mk-dirty .ping-update { bottom: 92px; }
   .mk-savebar .btn-glass, .mk-savebar .btn-gold { padding: 8px 14px; }
   body.mk-dirty .platform-toast { bottom: calc(158px + env(safe-area-inset-bottom, 0px)); }
   body.mk-dirty .platform-viewport { padding-bottom: 190px; }
-  .mk-sheet { padding: 22px; }
-  .mk-sheet-head { flex-wrap: wrap; }
   .bp-campaigns li { flex-wrap: wrap; }
   .bp-campaigns li > .btn-gold, .bp-campaigns li > .cm-pill { flex: 1 1 100%; justify-content: center; }
   .bp-campaigns .btn-gold { min-height: 40px; }
