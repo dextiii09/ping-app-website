@@ -64,7 +64,7 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
         <div class="app-empty">
           <div class="app-empty-icon"><i class="ph-fill ${type.icon}"></i></div>
           <h2>No open briefs for ${escapeHtml(type.plural)} <em>yet</em></h2>
-          <p>When a local brand posts a campaign for ${escapeHtml(type.plural)}, it shows up here. Meanwhile, make sure your media kit shows your best work, because it's what brands see when you apply.</p>
+          <p>New campaigns will appear here. Add your best work to your Media Kit so brands can see it when you apply.</p>
           <div class="app-empty-actions">
             <button class="btn-gold" data-go="mediakit"><i class="ph-bold ph-user-circle"></i> Update media kit</button>
             ${mine.length ? '<button class="btn-glass" data-go="applications">My applications</button>' : ''}
