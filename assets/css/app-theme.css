@@ -621,7 +621,7 @@ body:not(.pre-auth) .platform-glow { opacity: 0.5; }
 .cm-create-head { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; padding-right: 36px; }
 #cmCreateForm, #cmPublishForm, #cmApplyForm { display: flex; flex-direction: column; gap: 18px; }
 #cmCreateForm[hidden], #cmCreateReview[hidden] { display: none; }
-body:has(.cm-create-overlay.active) .platform-nav { visibility: hidden; }
+.platform-viewport:has(.cm-create-overlay.active) { z-index: 110; }
 .cm-create-review-summary { padding: 16px; border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--bg-surface); }
 .cm-create-review-summary h3 { margin: 0; font-size: 20px; font-weight: 600; }
 .cm-create-review-description { margin: 8px 0 0; color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
