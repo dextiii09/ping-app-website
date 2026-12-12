@@ -23,7 +23,7 @@ const TABS = [
   { id: 'closed', label: 'Closed', test: (a) => ['REJECTED', 'AUTO_REJECTED', 'ENDED', 'CLOSED'].includes(applicationStatus(a)) }
 ];
 
-export function renderApplicationsPlatform(container, { onOpenChat, onNavigate } = {}) {
+export function renderApplicationsPlatform(container, { onOpenChat, onNavigate, focusBriefId } = {}) {
   let tab = 'all';
 
   container.innerHTML = '<div class="cm-main"></div><div class="cm-layer"></div>';
@@ -69,7 +69,7 @@ export function renderApplicationsPlatform(container, { onOpenChat, onNavigate }
       ? selected.find(o => o.briefId !== a.briefId && windowsOverlap(briefWindow(o.brief), briefWindow(b)))
       : null;
     return `
-      <article class="cm-row ${st.cls}">
+      <article class="cm-row ${st.cls}" data-application-brief="${escapeHtml(b.id)}" tabindex="-1">
         <img src="${escapeHtml(b.brandAvatar)}" alt="" data-brand="${escapeHtml(b.brandId)}">
         <div class="cm-row-main">
           <button type="button" class="cm-row-brand cm-brand-link" data-brand="${escapeHtml(b.brandId)}" title="About ${escapeHtml(b.brandName)}">${escapeHtml(b.brandName)}<i class="ph-bold ph-caret-right"></i></button>
@@ -115,6 +115,14 @@ export function renderApplicationsPlatform(container, { onOpenChat, onNavigate }
 
   container.addEventListener('click', onClick);
   render();
+  if (focusBriefId) {
+    const row = [...main.querySelectorAll('[data-application-brief]')].find(el => el.dataset.applicationBrief === focusBriefId);
+    if (row) requestAnimationFrame(() => {
+      if (!row.isConnected) return;
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ behavior: 'instant', block: 'center' });
+    });
+  }
   const unsubscribe = store.subscribe(() => render());
 
   return () => {

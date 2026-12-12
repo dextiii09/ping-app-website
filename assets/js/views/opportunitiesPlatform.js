@@ -7,6 +7,7 @@ import { escapeHtml } from '../domUtils.js';
 import { talentMeta, talentTypeOf, talentBadge, briefFitsTalent } from '../talentTypes.js';
 import { formatWindow, dueLabel, slotsLeft, sameCity, greeting, greetName, applicationStatus } from '../campaignUtils.js';
 import { brandSheetHtml } from './brandSheet.js';
+import { dashboardAction } from './dashboardAction.js';
 
 export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat, onNavigate, focusBriefId = null } = {}) {
   let niche = 'ALL';
@@ -29,6 +30,19 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
     if (niche !== 'ALL' && !niches.includes(niche)) niche = 'ALL';
     const briefs = niche === 'ALL' ? all : all.filter(b => (b.tags || []).includes(niche));
     const mine = store.getMyApplications();
+    const waiting = mine.filter(a => applicationStatus(a) === 'PENDING').length;
+    const applied = new Set(mine.map(a => a.briefId));
+    const available = all.find(b => !applied.has(b.id) && !clashesFor(b).length);
+    const next = available ? {
+      icon: 'ph-compass', title: available.title, detail: [available.brandName, available.budget].filter(Boolean).join(' · '),
+      label: 'View brief', attributes: `data-next-brief="${escapeHtml(available.id)}"`
+    } : waiting ? {
+      icon: 'ph-hourglass', title: waiting === 1 ? 'One application pending' : `${waiting} applications pending`,
+      detail: 'Check your applications for updates.', label: 'My applications', attributes: 'data-go="applications"'
+    } : {
+      icon: 'ph-identification-card', title: 'Update your Media Kit',
+      detail: 'Show brands your best work before you apply.', label: 'Open Media Kit', attributes: 'data-go="mediakit"'
+    };
 
     main.innerHTML = `
       <div class="app-greet">
@@ -41,11 +55,13 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
         </div>
         <div class="app-stats">
           <div class="app-stat" title="Open briefs you can apply to"><b>${all.length}</b><span>For you</span></div>
-          <div class="app-stat" title="Applications waiting for a decision"><b>${mine.filter(a => applicationStatus(a) === 'PENDING').length}</b><span>Waiting</span></div>
+          <div class="app-stat" title="Applications waiting for a decision"><b>${waiting}</b><span>Waiting</span></div>
           <div class="app-stat" title="Campaigns brands connected with you for"><b class="is-lime">${mine.filter(a => a.status === 'SELECTED').length}</b><span>Connected</span></div>
           <div class="app-stat" title="Open chats with brands"><b>${store.getMatchesForCurrentUser().length}</b><span>Chats</span></div>
         </div>
       </div>
+
+      ${dashboardAction(next)}
 
       <div class="app-toolbar cm-feed-bar">
         <div class="cm-for">
@@ -64,23 +80,21 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
         <div class="app-empty">
           <div class="app-empty-icon"><i class="ph-fill ${type.icon}"></i></div>
           <h2>No open briefs for ${escapeHtml(type.plural)} <em>yet</em></h2>
-          <p>New campaigns will appear here. Add your best work to your Media Kit so brands can see it when you apply.</p>
-          <div class="app-empty-actions">
-            <button class="btn-gold" data-go="mediakit"><i class="ph-bold ph-user-circle"></i> Update media kit</button>
-            ${mine.length ? '<button class="btn-glass" data-go="applications">My applications</button>' : ''}
-          </div>
+          <p>When a brand posts a matching campaign, you’ll see it here.</p>
         </div>
       ` : `<div class="cm-brief-grid">${briefs.map(briefCard).join('')}</div>`}
     `;
 
-    if (focusBriefId) {
-      const card = main.querySelector(`[data-brief="${CSS.escape(focusBriefId)}"]`);
-      if (card) {
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        card.classList.add('is-focus');
-      }
-      focusBriefId = null;
-    }
+    if (focusBriefId) showBrief(focusBriefId);
+    focusBriefId = null;
+  }
+
+  function showBrief(id) {
+    const card = [...main.querySelectorAll('[data-brief]')].find(element => element.dataset.brief === id);
+    if (!card) return;
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ behavior: 'instant', block: 'center' });
+    card.classList.add('is-focus');
   }
 
   // The button or status for a brief (on its card and in the brand's sheet).
@@ -89,8 +103,8 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
     if (!app && !briefFitsTalent(b.talentType, talentTypeOf(store.currentUser))) return `<span class="cm-pill">For ${escapeHtml(talentMeta(b.talentType).plural)}</span>`;
     if (!app && clashesFor(b).length) return '<span class="cm-pill is-no"><i class="ph-bold ph-calendar-x"></i> Date clash</span>';
     if (!app) return `<button class="btn-gold" data-apply="${escapeHtml(b.id)}">Apply</button>`;
-    if (app.status === 'PENDING') return '<span class="cm-pill is-wait"><i class="ph-bold ph-hourglass"></i> Applied</span>';
-    if (app.status === 'SELECTED') return `<button class="btn-gold" data-chat="${escapeHtml(b.brandId)}"><i class="ph-bold ph-chat-circle-text"></i> Connected · Chat</button>`;
+    if (app.status === 'PENDING') return `<button class="btn-glass" data-go="applications" data-application-brief="${escapeHtml(b.id)}">View application</button>`;
+    if (app.status === 'SELECTED') return `<button class="btn-gold" data-chat="${escapeHtml(b.brandId)}"><i class="ph-bold ph-chat-circle-text"></i> Open chat</button>`;
     return '<span class="cm-pill is-no">Not selected</span>';
   }
 
@@ -102,7 +116,7 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
     const action = actionFor(b);
 
     return `
-      <article class="cm-brief" data-brief="${escapeHtml(b.id)}">
+      <article class="cm-brief" data-brief="${escapeHtml(b.id)}" tabindex="-1">
         <header class="cm-brief-brand">
           <img src="${escapeHtml(b.brandAvatar)}" alt="" data-brand="${escapeHtml(b.brandId)}">
           <div>
@@ -112,19 +126,19 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
           ${b.isDemo ? '<span class="cm-demo">Demo</span>' : ''}
         </header>
         <h3>${escapeHtml(b.title)}</h3>
+        <dl class="cm-card-summary">
+          <div><dt>Fixed fee</dt><dd class="cm-summary-fee">${escapeHtml(b.budget)}</dd></div>
+          <div><dt>${b.startsOn ? 'Dates' : 'Due / event'}</dt><dd>${escapeHtml(formatWindow(b))} <small>${escapeHtml(dueLabel(b))}</small></dd></div>
+          <div><dt>Slots</dt><dd>${left} of ${b.slots || 1} open</dd></div>
+        </dl>
+        ${b.deliverables ? `<p class="cm-card-deliv"><i class="ph-bold ph-list-checks" aria-hidden="true"></i>${escapeHtml(b.deliverables)}</p>` : ''}
         <p class="cm-brief-desc">${escapeHtml(b.description)}</p>
-        <ul class="cm-brief-facts">
-          ${b.deliverables ? `<li><i class="ph-bold ph-list-checks"></i><span>Deliverables</span><b>${escapeHtml(b.deliverables)}</b></li>` : ''}
-          <li><i class="ph-bold ph-calendar-blank"></i><span>${b.startsOn ? 'Dates' : 'Due / event'}</span><b>${escapeHtml(formatWindow(b))} <small>${escapeHtml(dueLabel(b))}</small></b></li>
-          <li><i class="ph-bold ph-users"></i><span>Slots</span><b>${left} of ${b.slots || 1} open</b></li>
-        </ul>
         <div class="cm-brief-tags">
           ${talentBadge(b.talentType)}
           ${(b.tags || []).map(t => `<span class="cm-tag">${escapeHtml(t)}</span>`).join('')}
         </div>
         ${clashes.length && (!app || app.status === 'PENDING') ? `<p class="cm-clash-hint"><i class="ph-fill ph-warning"></i>You're booked for “${escapeHtml(clashes[0].title)}” on these dates, so you can't take this one.</p>` : ''}
         <footer class="cm-brief-foot">
-          <div class="cm-fee"><b>${escapeHtml(b.budget)}</b><span>Fixed fee</span></div>
           ${action}
         </footer>
       </article>`;
@@ -216,7 +230,18 @@ export function renderOpportunitiesPlatform(container, { onShowToast, onOpenChat
     const chat = t.closest('[data-chat]');
     if (chat) { onOpenChat && onOpenChat(chat.getAttribute('data-chat')); return; }
     const go = t.closest('[data-go]');
-    if (go) { onNavigate && onNavigate(go.getAttribute('data-go')); return; }
+    if (go) { onNavigate?.(go.dataset.go, go.dataset.applicationBrief); return; }
+    const nextBrief = t.closest('[data-next-brief]');
+    if (nextBrief) {
+      const id = nextBrief.getAttribute('data-next-brief');
+      if (niche === 'ALL') showBrief(id);
+      else {
+        focusBriefId = id;
+        niche = 'ALL';
+        render();
+      }
+      return;
+    }
     const chip = t.closest('[data-niche]');
     if (chip) { niche = chip.getAttribute('data-niche'); render(); return; }
     if (t.closest('[data-close]') || t.classList.contains('cm-overlay')) { layer.innerHTML = ''; applyingTo = null; }

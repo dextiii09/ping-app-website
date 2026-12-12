@@ -12,6 +12,7 @@ import { escapeHtml } from '../domUtils.js';
 import { NICHE_TAGS } from '../mockData.js';
 import { detectLocation } from '../geoService.js';
 import { TALENT_TYPES, talentMeta, talentTypeOf, talentBadge } from '../talentTypes.js';
+import { dashboardAction } from './dashboardAction.js';
 import {
   campaignStatus, STATUS_LABEL, formatWindow, feeAmount, formatINR, slotsLeft,
   toDateInput, greeting, greetName
@@ -71,6 +72,15 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
     const totalSlots = campaigns.reduce((n, b) => n + (b.slots || 1), 0);
     const filledSlots = campaigns.reduce((n, b) => n + Math.min(b.slotsFilled || 0, b.slots || 1), 0);
     const toReview = store.pendingApplicantsCount();
+    const review = live.find(b => counts(b.id).pending > 0);
+    const pending = review ? counts(review.id).pending : 0;
+    const next = review ? {
+      icon: 'ph-users-three', title: pending === 1 ? 'One applicant to review' : `${pending} applicants to review`,
+      detail: review.title, label: 'Review applicants', attributes: `data-cm="review" data-id="${escapeHtml(review.id)}"`
+    } : {
+      icon: 'ph-megaphone-simple', title: campaigns.length ? 'Have another collaboration in mind?' : 'Post your first campaign',
+      detail: 'Set a fixed fee, dates and what you need from talent.', label: 'New campaign', attributes: 'data-cm="new"'
+    };
 
     main.innerHTML = `
       <div class="app-greet">
@@ -89,20 +99,18 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
         </div>
       </div>
 
+      ${dashboardAction(next)}
+
       ${campaigns.length === 0 ? `
         <div class="app-empty cm-empty">
-          <div class="app-empty-icon"><i class="ph-fill ph-megaphone-simple"></i></div>
-          <h2>Post your first <em>campaign</em></h2>
-          <p>Set a fixed fee, how many people you need and the date. Local talent applies, you Connect with the ones you want, and every Connect opens a chat.</p>
+          <h2>How campaigns <em>work</em></h2>
+          <p>Local talent applies. Connect with the people you want to work with to open a chat.</p>
           ${flowSteps()}
-          <div class="app-empty-actions">
-            <button class="btn-gold" data-cm="new"><i class="ph-bold ph-plus"></i> New campaign</button>
-          </div>
         </div>
       ` : `
         <div class="cm-bar">
           ${flowSteps()}
-          <button class="btn-gold" data-cm="new"><i class="ph-bold ph-plus"></i> New campaign</button>
+          ${review ? '<button class="btn-glass" data-cm="new"><i class="ph-bold ph-plus"></i> New campaign</button>' : ''}
         </div>
         <div class="cm-grid">
           ${campaigns.map(campaignCard).join('')}
@@ -134,17 +142,17 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
         <div class="cm-card-top">
           ${statusPill(b)}
           ${talentBadge(b.talentType)}
-          <span class="cm-card-when"><i class="ph-bold ph-calendar-blank"></i>${escapeHtml(formatWindow(b))}</span>
         </div>
         <h3 class="cm-card-title">${escapeHtml(b.title)}</h3>
+        <dl class="cm-card-summary">
+          <div><dt>Per ${escapeHtml(who.id === 'ANY' ? 'person' : who.label.toLowerCase())}</dt><dd class="cm-summary-fee">${escapeHtml(b.budget)}</dd></div>
+          <div><dt>Dates</dt><dd>${escapeHtml(formatWindow(b))}</dd></div>
+          <div><dt>Slots</dt><dd>${Math.min(b.slotsFilled || 0, b.slots || 1)} of ${b.slots || 1} filled</dd></div>
+        </dl>
         ${b.deliverables ? `<p class="cm-card-deliv"><i class="ph-bold ph-list-checks"></i>${escapeHtml(b.deliverables)}</p>` : ''}
-        <div class="cm-card-money">
-          <b>${escapeHtml(b.budget)}</b><span>fixed per ${escapeHtml(who.id === 'ANY' ? 'person' : who.label.toLowerCase())}</span>
-          ${(b.slots || 1) > 1 && fee ? `<em>${formatINR(fee * b.slots)} total</em>` : ''}
-        </div>
         <div class="cm-card-slots">
-          ${slotDots(b)}
-          <span><b>${Math.min(b.slotsFilled || 0, b.slots || 1)} of ${b.slots || 1}</b> slot${(b.slots || 1) === 1 ? '' : 's'} filled · ${c.total} applied</span>
+          <span>${c.total} applied</span>
+          ${(b.slots || 1) > 1 && fee ? `<span>${formatINR(fee * b.slots)} total</span>` : ''}
         </div>
         <div class="cm-card-foot">
           ${primary}

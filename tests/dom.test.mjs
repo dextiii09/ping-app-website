@@ -89,6 +89,24 @@ test('all talent profile fields render without losing an unsaved bio', async () 
   h.cleanup();
 });
 
+test('Discover suggests a bookable brief and links pending cards to their application', async () => {
+  const h = await mediaKitHarness('opportunitiesPlatform');
+  const brief = { id: 'new', title: 'Café shoot', brandName: 'QA Café', brandId: 'cafe', budget: '₹2,000', slots: 2, endsOn: Date.now() + 86400000, tags: [] };
+  const applied = { ...brief, id: 'pending', title: 'Already applied' };
+  const unavailable = { ...brief, id: 'clash', title: 'Date clash' };
+  h.store.getOpenBriefsForTalent = () => [applied, unavailable, brief];
+  h.store.getMyApplications = () => [{ briefId: applied.id, brief: applied, status: 'PENDING' }];
+  h.store.getApplication = id => id === applied.id ? { status: 'PENDING' } : null;
+  h.store.getScheduleConflicts = (_, item) => item === unavailable ? [{}] : [];
+  let navigation;
+  const stop = h.namespace.renderOpportunitiesPlatform(h.container, { onNavigate: (...args) => { navigation = args; } });
+  assert.equal(h.container.querySelector('.dashboard-action button').dataset.nextBrief, brief.id);
+  assert.match(h.container.querySelector('[data-brief="new"] .cm-card-summary').textContent, /₹2,000/);
+  h.container.querySelector('[data-brief="pending"] [data-go]').dispatchEvent(new h.window.Event('click', { bubbles: true }));
+  assert.deepEqual(navigation, ['applications', applied.id]);
+  stop();
+});
+
 test('clearing an authenticated cache preserves the auth token and reloads', async () => {
   const h = await mediaKitHarness('platform');
   h.storage.set('ping_platform_state_v1', 'old cached state');

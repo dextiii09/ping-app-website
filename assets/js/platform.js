@@ -529,7 +529,7 @@ class PingPlatform {
         this.currentViewCleanup = renderOpportunitiesPlatform(this.viewportEl, {
           onShowToast: (msg) => this.showToast(msg),
           onOpenChat: (id) => this.switchView('dealroom', id),
-          onNavigate: (v) => this.switchView(v),
+          onNavigate: (v, target) => this.switchView(v, target),
           focusBriefId: this.activeBriefId
         });
         this.activeBriefId = null;
@@ -537,6 +537,7 @@ class PingPlatform {
 
       case 'applications':
         this.currentViewCleanup = renderApplicationsPlatform(this.viewportEl, {
+          focusBriefId: payload,
           onOpenChat: (id) => this.switchView('dealroom', id),
           onNavigate: (v, payload) => this.switchView(v, payload)
         });
