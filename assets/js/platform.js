@@ -125,7 +125,7 @@ class PingPlatform {
       <!-- Segmented Navigation Pills - deliberately different per role:
            Admin only gets Operations (oversight, not dealmaking); Business
            and Creator get the marketplace tabs, never Operations. -->
-      <nav class="platform-nav">
+      <nav class="platform-nav" aria-label="Ping workspace">
         ${user.role === 'ADMIN' ? `
           <button class="nav-pill-btn ${this.currentView === 'ops' ? 'active' : ''}" data-view="ops" title="Operations">
             <i class="ph-fill ph-shield-star"></i>
@@ -205,18 +205,18 @@ class PingPlatform {
           </div>
           <div class="notif-list">
             ${notifications.length === 0 ? `
-              <div style="padding:24px; text-align:center; color:var(--text-muted); font-size:12.5px;">No notifications yet</div>
+              <p class="notif-empty">You’re all caught up.</p>
             ` : notifications.map(n => `
-              <div class="notif-item ${n.read ? '' : 'notif-unread'}" data-notif-type="${escapeHtml(n.type)}">
-                <div class="notif-icon notif-icon-match"><i class="ph-fill ${this.notificationIcon(n.type)}"></i></div>
-                <div class="notif-body">
-                  <div style="font-weight:700; color:#fff; display:flex; align-items:center; gap:6px;">
+              <${n.type === 'announcement' ? 'div' : 'button type="button"'} class="notif-item ${n.read ? '' : 'notif-unread'}"${n.type === 'announcement' ? '' : ` data-notif-type="${escapeHtml(n.type)}"`}>
+                <span class="notif-icon notif-icon-match"><i class="ph-fill ${this.notificationIcon(n.type)}" aria-hidden="true"></i></span>
+                <span class="notif-body">
+                  <strong class="notif-title">
                     ${!n.read ? '<span class="notif-unread-dot"></span>' : ''}${escapeHtml(n.title)}
-                  </div>
-                  <div>${escapeHtml(n.text)}</div>
-                  <div style="font-size:10.5px; color:var(--text-dim); margin-top:3px;">${this.formatRelativeTime(n.timestamp)}</div>
-                </div>
-              </div>
+                  </strong>
+                  <span>${escapeHtml(n.text)}</span>
+                  <time>${this.formatRelativeTime(n.timestamp)}</time>
+                </span>
+              </${n.type === 'announcement' ? 'div' : 'button'}>
             `).join('')}
           </div>
         </div>
@@ -230,6 +230,7 @@ class PingPlatform {
   bindHeaderEvents() {
     // Nav pill clicks
     this.headerEl.querySelectorAll('.nav-pill-btn').forEach(btn => {
+      if (btn.classList.contains('active')) btn.setAttribute('aria-current', 'page');
       btn.onclick = () => {
         const view = btn.getAttribute('data-view');
         this.switchView(view);
@@ -244,10 +245,13 @@ class PingPlatform {
     const btnNotifs = this.headerEl.querySelector('#btnOpenNotifsDrawer');
     const flyout = this.headerEl.querySelector('#platformNotifsFlyout');
     if (btnNotifs && flyout) {
+      btnNotifs.setAttribute('aria-controls', flyout.id);
+      btnNotifs.setAttribute('aria-expanded', String(this.isNotifsOpen));
       btnNotifs.onclick = (e) => {
         e.stopPropagation();
         this.isNotifsOpen = !this.isNotifsOpen;
         flyout.classList.toggle('active', this.isNotifsOpen);
+        btnNotifs.setAttribute('aria-expanded', String(this.isNotifsOpen));
         // Clears the unread badge the moment the panel is opened, same as
         // most real notification centers - it's a real database write for
         // real accounts (see notificationService.js), not just a local reset.
@@ -255,15 +259,15 @@ class PingPlatform {
       };
     }
 
-    this.headerEl.querySelectorAll('.notif-item').forEach(item => {
+    this.headerEl.querySelectorAll('[data-notif-type]').forEach(item => {
       item.onclick = () => {
         this.isNotifsOpen = false;
         flyout.classList.remove('active');
+        btnNotifs.setAttribute('aria-expanded', 'false');
         // Notifications don't carry an id to deep-link to. Matches and
         // messages are Deal Room activity; campaign updates (new applicant,
         // not selected, campaign filled) belong to the campaign screens.
         const type = item.getAttribute('data-notif-type');
-        if (type === 'announcement') return; // read in place, nothing to open
         const role = store.currentUser.role;
         const campaignHome = role === 'BUSINESS' ? 'campaigns' : 'applications';
         this.switchView(type === 'system' ? campaignHome : 'dealroom');
@@ -317,17 +321,17 @@ class PingPlatform {
     container.innerHTML = `
       <!-- Platform Settings Modal -->
       <div class="platform-modal-backdrop ${this.isSettingsOpen ? 'active' : ''}" id="modalPlatformSettings">
-        <div class="platform-modal-window">
-          <button class="platform-modal-close" id="closeSettingsModal">&times;</button>
+        <div class="platform-modal-window settings-window" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+          <button class="platform-modal-close" id="closeSettingsModal" aria-label="Close settings">&times;</button>
 
           <div style="display:flex; align-items:center; gap:12px; margin-bottom:24px;">
             <div class="platform-brand-icon"><i class="ph-fill ph-gear"></i></div>
-            <h2 style="font-family:var(--font-heading); font-size:22px; color:#fff;">Settings</h2>
+            <h2 class="app-modal-title" id="settingsTitle">Settings</h2>
           </div>
 
           <!-- Account -->
-          <div style="border-bottom:1px solid var(--border-subtle); padding-bottom:20px; margin-bottom:20px;">
-            <div style="font-size:11.5px; font-weight:800; text-transform:uppercase; color:var(--gold); letter-spacing:0.6px; margin-bottom:12px;">Account</div>
+          <section class="settings-group" aria-label="Account">
+            <h3>Account</h3>
             <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:${store.isRealAccount ? '14px' : '0'};">
               <div>
                 <div style="font-size:13.5px; color:#fff; font-weight:600;">${escapeHtml(user.email || 'Demo Account')}</div>
@@ -335,22 +339,28 @@ class PingPlatform {
               </div>
             </div>
             ${store.isRealAccount ? `
-              <button class="btn-glass" id="btnSendPasswordReset" style="width:100%; padding:10px; font-size:12.5px;">
-                <i class="ph-fill ph-lock-key"></i> Send Password Reset Email
+              <button class="btn-glass" id="btnSendPasswordReset">
+                <i class="ph-fill ph-lock-key"></i> Email a password reset link
               </button>
               <div class="auth-captcha" id="settingsCaptcha" aria-live="polite"></div>
-              <label style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; cursor:pointer;">
-                <span style="font-size:12.5px; color:var(--text-muted); line-height:1.4;">Email me about new matches, messages and pitches</span>
-                <input type="checkbox" id="toggleEmailNotifs" ${user.settings?.emailNotifications === false ? '' : 'checked'} style="width:18px; height:18px; accent-color:var(--gold); flex-shrink:0;">
-              </label>
             ` : ''}
-          </div>
+          </section>
+
+          ${store.isRealAccount ? `
+            <section class="settings-group" aria-label="Notifications">
+              <h3>Notifications</h3>
+              <label class="settings-toggle">
+                <span>Email me about new connections, messages and applications</span>
+                <input type="checkbox" id="toggleEmailNotifs" ${user.settings?.emailNotifications === false ? '' : 'checked'}>
+              </label>
+            </section>
+          ` : ''}
 
           <!-- Privacy & Safety -->
-          <div style="border-bottom:1px solid var(--border-subtle); padding-bottom:20px; margin-bottom:20px;">
-            <div style="font-size:11.5px; font-weight:800; text-transform:uppercase; color:var(--gold); letter-spacing:0.6px; margin-bottom:12px;">Blocked Members</div>
+          <section class="settings-group" aria-label="Privacy and safety">
+            <h3>Blocked accounts</h3>
             ${blockedUsers.length === 0 ? `
-              <div style="font-size:12.5px; color:var(--text-dim);">You haven't blocked anyone. Block a member from any Deal Room conversation to stop seeing them in Explore & Match.</div>
+              <p>You haven’t blocked anyone. You can block an account from its Deal Room conversation.</p>
             ` : `
               <div style="display:flex; flex-direction:column; gap:10px;">
                 ${blockedUsers.map(u => `
@@ -359,26 +369,28 @@ class PingPlatform {
                       <img src="${escapeHtml(u.avatar)}" alt="${escapeHtml(u.name)}" style="width:32px; height:32px; border-radius:999px; object-fit:cover; flex-shrink:0;">
                       <div style="font-size:13px; color:#fff; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(u.name)}</div>
                     </div>
-                    <button class="btn-glass btn-unblock-user" data-id="${u.id}" style="padding:5px 12px; font-size:11.5px; flex-shrink:0;">Unblock</button>
+                    <button class="btn-glass btn-unblock-user" data-id="${escapeHtml(u.id)}" style="padding:5px 12px; font-size:11.5px; flex-shrink:0;">Unblock</button>
                   </div>
                 `).join('')}
               </div>
             `}
-          </div>
+          </section>
 
           <!-- AI Features -->
-          <div style="border-bottom:1px solid var(--border-subtle); padding-bottom:20px; margin-bottom:20px;">
-            <div style="font-size:11.5px; font-weight:800; text-transform:uppercase; color:var(--gold); letter-spacing:0.6px; margin-bottom:10px;">AI Bio & Icebreaker Generation</div>
-            <div style="font-size:12.5px; color:var(--text-dim); line-height:1.5;">Powered by Ping's built-in AI service — no setup or API key needed. Generation runs securely on Ping's servers.</div>
-          </div>
+          ${user.role !== 'ADMIN' ? `
+            <section class="settings-group" aria-label="Ping AI">
+              <h3>Ping AI</h3>
+              <p>Draft a bio in ${user.role === 'BUSINESS' ? 'Profile' : 'Media Kit'} or use suggested replies in Deal Room.</p>
+            </section>
+          ` : ''}
 
           <!-- Advanced -->
-          <div>
-            <div style="font-size:11.5px; font-weight:800; text-transform:uppercase; color:var(--text-dim); letter-spacing:0.6px; margin-bottom:12px;">Advanced</div>
-            <button class="btn-glass" id="btnPurgePlatformCache" style="width:100%; padding:10px; font-size:12.5px; color:var(--accent-crimson); border-color:rgba(255,51,102,0.3);">
-              Clear Local Cache
+          <section class="settings-group" aria-label="Troubleshooting">
+            <h3>Troubleshooting</h3>
+            <button class="btn-glass" id="btnPurgePlatformCache">
+              Clear local cache
             </button>
-          </div>
+          </section>
         </div>
       </div>
     `;

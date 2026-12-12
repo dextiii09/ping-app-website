@@ -74,6 +74,8 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
     const toReview = store.pendingApplicantsCount();
     const review = live.find(b => counts(b.id).pending > 0);
     const pending = review ? counts(review.id).pending : 0;
+    const needsReview = new Set(live.filter(b => counts(b.id).pending > 0).map(b => b.id));
+    const ordered = [...campaigns].sort((a, b) => Number(needsReview.has(b.id)) - Number(needsReview.has(a.id)));
     const next = review ? {
       icon: 'ph-users-three', title: pending === 1 ? 'One applicant to review' : `${pending} applicants to review`,
       detail: review.title, label: 'Review applicants', attributes: `data-cm="review" data-id="${escapeHtml(review.id)}"`
@@ -108,12 +110,9 @@ export function renderCampaignsPlatform(container, { onShowToast, onOpenChat, fo
           ${flowSteps()}
         </div>
       ` : `
-        <div class="cm-bar">
-          ${flowSteps()}
-          ${review ? '<button class="btn-glass" data-cm="new"><i class="ph-bold ph-plus"></i> New campaign</button>' : ''}
-        </div>
+        ${review ? '<div class="cm-bar cm-bar-actions"><button class="btn-glass" data-cm="new"><i class="ph-bold ph-plus"></i> New campaign</button></div>' : ''}
         <div class="cm-grid">
-          ${campaigns.map(campaignCard).join('')}
+          ${ordered.map(campaignCard).join('')}
         </div>
       `}
     `;

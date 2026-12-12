@@ -234,16 +234,23 @@ export function renderMediaKitPlatform(container, onShowToast) {
           </div>` : ''}
       </div>
 
-      <div class="glass-box mk-progress" id="mkProgress">${progressHtml()}</div>
-
       <div class="mk-modes" role="tablist" aria-label="Edit or preview">
         <button type="button" role="tab" class="mk-mode${mode === 'edit' ? ' is-on' : ''}" data-mode="edit" aria-selected="${mode === 'edit'}"><i class="ph-bold ph-pencil-simple"></i> Edit</button>
         <button type="button" role="tab" class="mk-mode${mode === 'preview' ? ' is-on' : ''}" data-mode="preview" aria-selected="${mode === 'preview'}"><i class="ph-bold ph-eye"></i> ${creator ? 'Preview as a brand' : 'Preview as a creator'}</button>
       </div>
 
+      <div class="glass-box mk-progress" id="mkProgress">${progressHtml()}</div>
       <div class="mk-preview" id="mkPreview"${mode === 'preview' ? '' : ' hidden'}>${previewHtml()}</div>
 
       <div class="media-kit-grid" id="mkEdit"${mode === 'edit' ? '' : ' hidden'}>
+        ${creator ? `
+          <nav class="mk-section-nav" id="mkSectionNav" aria-label="Media Kit sections">
+            <button type="button" data-jump="formEditProfile">Profile</button>
+            <button type="button" data-jump="mkSocial">Audience</button>
+            <button type="button" data-jump="mkWork">Past work</button>
+            <button type="button" data-jump="mkAvailability">Availability</button>
+          </nav>
+        ` : ''}
         <div class="mk-side">
           <div class="glass-box mk-identity" id="mkIdentity">
             <div class="mk-avatar">
@@ -392,7 +399,7 @@ export function renderMediaKitPlatform(container, onShowToast) {
                 </div>
               </div>
 
-              <div class="mk-section">
+              <div class="mk-section" id="mkSocial">
                 <div class="mk-section-title">Social handles</div>
                 <div class="app-cols mk-cols mk-social-fields">
                   <div><label for="inputSocialInstagram">Instagram</label><input type="text" id="inputSocialInstagram" value="${escapeHtml(user.socials?.instagram || '')}" placeholder="@handle" maxlength="100" autocapitalize="off" spellcheck="false">${store.isRealAccount && location.origin === 'https://pingapp.site' ? `
@@ -403,14 +410,14 @@ export function renderMediaKitPlatform(container, onShowToast) {
                   <div>
                     <label for="inputSocialYoutube">YouTube</label>
                     <input type="text" id="inputSocialYoutube" value="${escapeHtml(user.socials?.youtube || '')}" placeholder="@channel or link" maxlength="200" autocapitalize="off" spellcheck="false">
-                    <div class="mk-social-actions"><button type="button" class="btn-glass" id="mkFetchYoutube">Fetch public count</button></div>
+                    <div class="mk-social-actions"><button type="button" class="btn-glass" id="mkFetchYoutube">Fetch subscribers</button></div>
                   </div>
                 </div>
               </div>
 
               <div class="mk-section">
                 <div class="mk-section-title">Audience numbers</div>
-                <p class="mk-section-help">Self-reported: brands see them marked that way, with the date you last updated them.</p>
+                <p class="mk-section-help">Brands can see which numbers came from Instagram and which you entered yourself.</p>
                 <div class="app-cols mk-cols">
                   <div><label for="inputStatIg">Instagram followers</label><input type="text" id="inputStatIg" value="${escapeHtml(cleanStat(s.instagramFollowers))}" placeholder="e.g. 32K" maxlength="20"></div>
                   <div><label for="inputStatReels">Avg Reel views</label><input type="text" id="inputStatReels" value="${escapeHtml(cleanStat(s.avgReelViews))}" placeholder="e.g. 12K" maxlength="20"></div>
@@ -689,14 +696,15 @@ export function renderMediaKitPlatform(container, onShowToast) {
 
   // ─── Events ────────────────────────────────────────────────────────────
 
-  function jumpTo(id) {
+  function jumpTo(id, focusField = true) {
     if (mode !== 'edit') setMode('edit');
     let el = container.querySelector(`#${id}`);
     if (!el) return;
     // Dropdowns are drawn by customSelect.js; the real <select> is hidden.
     const themed = el.tagName === 'SELECT' && el.closest('.custom-select-wrap');
     if (themed) el = themed.querySelector('.custom-select-trigger');
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.scrollIntoView({ behavior: 'instant', block: focusField ? 'center' : 'start' });
+    if (!focusField) return;
     const isField = el.matches('input, textarea, select, button');
     const handleInput = id === 'mkPublic' && container.querySelector('#mkHandle');
     const focusable = isField ? el
@@ -863,6 +871,11 @@ export function renderMediaKitPlatform(container, onShowToast) {
     q('#mkProgress').onclick = (e) => {
       const item = e.target.closest('[data-jump]');
       if (item) jumpTo(item.getAttribute('data-jump'));
+    };
+    const sectionNav = q('#mkSectionNav');
+    if (sectionNav) sectionNav.onclick = (e) => {
+      const item = e.target.closest('[data-jump]');
+      if (item) jumpTo(item.dataset.jump, false);
     };
 
     q('#mkSave').onclick = save;

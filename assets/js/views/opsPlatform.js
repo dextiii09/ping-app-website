@@ -43,7 +43,6 @@ export function renderOpsPlatform(container, onShowToast) {
           <h1 class="section-title">Ping <em>operations</em></h1>
           <p class="section-subtitle">Verification reviews, announcements and member safety.</p>
         </div>
-        <button class="btn-gold" data-ops="announce"><i class="ph-fill ph-megaphone"></i> Send announcement</button>
       </div>
 
       <!-- Metric tiles: computed from the loaded member and brief lists -->
@@ -114,12 +113,10 @@ export function renderOpsPlatform(container, onShowToast) {
       </div>
 
       <!-- Member Registry Directory -->
-      <div class="glass-box" style="padding:26px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
-          <h3 style="font-family:var(--font-heading); font-size:20px; font-weight:700; color:#fff;">
-            Member Directory & Safety Controls (${users.length})
-          </h3>
-          <span style="font-size:12px; color:var(--text-dim);">Live Account Status Management</span>
+      <div class="glass-box ops-panel ops-directory">
+        <div class="ops-panel-head">
+          <h3><i class="ph-fill ph-users-three"></i> Member directory</h3>
+          <span class="ops-directory-count">${users.length} accounts</span>
         </div>
 
         <div style="overflow-x:auto;">

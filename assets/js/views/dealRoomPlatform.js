@@ -8,6 +8,8 @@ import { aiService } from '../aiService.js';
 import { escapeHtml } from '../domUtils.js';
 import { displayPingScore } from '../pingScoreService.js';
 
+const proposalStatus = { PENDING: 'Awaiting reply', ACCEPTED: 'Accepted', DECLINED: 'Declined' };
+
 export function renderDealRoomPlatform(container, initialMatchId = null, onShowToast) {
   let matches = store.getMatchesForCurrentUser();
   let activeMatch = (initialMatchId ? matches.find(m => m.id === initialMatchId || m.users.includes(initialMatchId)) : null) || matches[0];
@@ -18,6 +20,7 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
   const setThreadOpen = (open) => document.body.classList.toggle('deal-thread-open', open);
   let icebreakers = [];
   let loadingIcebreakers = false;
+  const drafts = new Map();
   // Guards against refetching on every unrelated store.notify() (a decision
   // elsewhere, a brief loading in, etc.) - only actually regenerate when
   // the conversation shown here has changed.
@@ -79,16 +82,16 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
 
   async function render() {
     matches = store.getMatchesForCurrentUser();
-    if (initialMatchId && !activeMatch) {
-      activeMatch = matches.find(m => m.id === initialMatchId || m.users.includes(initialMatchId)) || matches[0];
-    }
+    if (!activeMatch) activeMatch = matches.find(m => m.id === initialMatchId || m.users.includes(initialMatchId)) || matches[0];
 
     await ensureMessagesLoaded(activeMatch);
     if (container.dataset.mount !== mountId) return; // the member has left the Deal Room
     // loadMessagesForMatch mutates the store's underlying match object -
     // refresh our local references so the loaded messages are visible here.
     matches = store.getMatchesForCurrentUser();
-    if (activeMatch) activeMatch = matches.find(m => m.id === activeMatch.id) || activeMatch;
+    activeMatch = matches.find(m => m.id === activeMatch?.id) || matches[0];
+    const focusedComposer = document.activeElement === container.querySelector('#dealMessageInput')
+      && container.querySelector('#dealChatForm')?.dataset.matchId === activeMatch?.id;
 
     if (!matches || matches.length === 0) {
       setThreadOpen(false);
@@ -143,20 +146,20 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
               const other = m.otherUser || {};
               const isActive = activeMatch && activeMatch.id === m.id;
               return `
-                <div class="deal-item-row ${isActive ? 'active' : ''}" data-match-id="${m.id}" style="padding:16px 20px; border-bottom:1px solid rgba(255,255,255,0.03); display:flex; align-items:center; gap:14px; cursor:pointer; background:${isActive ? 'rgba(255,255,255,0.05)' : 'transparent'};">
-                  <div style="position:relative; width:46px; height:46px; border-radius:999px; overflow:hidden; border:1px solid var(--border-subtle); flex-shrink:0;">
+                <button type="button" class="deal-item-row ${isActive ? 'active' : ''}" data-match-id="${escapeHtml(m.id)}" aria-current="${isActive ? 'true' : 'false'}">
+                  <span class="deal-item-avatar">
                     <img src="${escapeHtml(other.avatar)}" alt="${escapeHtml(other.name)}" style="width:100%; height:100%; object-fit:cover;">
-                  </div>
-                  <div style="flex:1; min-width:0;">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                      <div style="font-weight:700; color:#fff; font-size:14.5px;">${escapeHtml(other.name)}</div>
-                      <div style="font-size:11px; color:var(--text-dim);">${formatTime(m.lastActive)}</div>
-                    </div>
-                    <div style="font-size:12.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:3px;">
+                  </span>
+                  <span class="deal-item-main">
+                    <span class="deal-item-meta">
+                      <strong>${escapeHtml(other.name)}</strong>
+                      <time>${formatTime(m.lastActive)}</time>
+                    </span>
+                    <span class="deal-item-preview">
                       ${escapeHtml(m.lastMessage || 'Deal room opened')}
-                    </div>
-                  </div>
-                </div>
+                    </span>
+                  </span>
+                </button>
               `;
             }).join('')}
           </div>
@@ -213,12 +216,16 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
 
     setThreadOpen(mobileThread && !!activeMatch);
     bindEvents();
+    if (focusedComposer) container.querySelector('#dealMessageInput')?.focus({ preventScroll: true });
     fetchIcebreakers();
   }
 
   function renderActiveDeal(match) {
     const other = match.otherUser || {};
     const messages = match.messages || [];
+    const campaignNote = messages.findLast(msg => msg.type === 'system' && msg.text?.startsWith('Connected for "'));
+    const latestProposal = messages.findLast(msg => msg.type === 'proposal' && msg.proposalData);
+    const latestStatus = latestProposal && proposalStatus[latestProposal.proposalData.status || 'PENDING'];
 
     return `
       <!-- Top Bar -->
@@ -247,6 +254,13 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
         </div>
       </div>
 
+      ${campaignNote || latestStatus ? `
+        <div class="deal-context">
+          ${campaignNote ? `<span class="deal-context-campaign" title="${escapeHtml(campaignNote.text)}"><i class="ph-fill ph-megaphone-simple" aria-hidden="true"></i>${escapeHtml(campaignNote.text.split('" · ')[0].replace(/^Connected for "|"$/g, ''))}</span>` : ''}
+          ${latestStatus ? `<span class="deal-context-status">Proposal · ${latestStatus}</span>` : ''}
+        </div>
+      ` : ''}
+
       <!-- Messages Stream -->
       <div class="deal-messages-scroller" id="dealMessagesArea">
         ${messages.map(msg => renderMessageItem(msg, match)).join('')}
@@ -261,9 +275,9 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
       </div>
 
       <!-- Input Form -->
-      <form id="dealChatForm" style="padding:16px 24px; background:rgba(8,8,12,0.98); border-top:1px solid var(--border-subtle); display:flex; align-items:center; gap:12px;">
-        <input type="text" id="dealMessageInput" placeholder="Write a message…" autocomplete="off" style="flex:1; background:rgba(255,255,255,0.05); border:1px solid var(--border-subtle); border-radius:999px; padding:12px 20px; color:#fff; font-size:14px; outline:none; font-family:inherit;">
-        <button type="submit" class="btn-gold" style="width:44px; height:44px; padding:0; border-radius:999px;">
+      <form id="dealChatForm" data-match-id="${escapeHtml(match.id)}" style="padding:16px 24px; background:rgba(8,8,12,0.98); border-top:1px solid var(--border-subtle); display:flex; align-items:center; gap:12px;">
+        <input type="text" id="dealMessageInput" placeholder="Write a message…" aria-label="Message" autocomplete="off" value="${escapeHtml(drafts.get(match.id) || '')}">
+        <button type="submit" class="btn-gold" aria-label="Send message" style="width:44px; height:44px; padding:0; border-radius:999px;">
           <i class="ph-fill ph-paper-plane-right" style="font-size:18px;"></i>
         </button>
       </form>
@@ -287,13 +301,13 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
     if (msg.type === 'proposal' && msg.proposalData) {
       const prop = msg.proposalData;
       const status = prop.status || 'PENDING';
-      const statusLabel = { PENDING: 'Awaiting reply', ACCEPTED: 'Accepted', DECLINED: 'Declined' }[status] || status;
+      const statusLabel = proposalStatus[status] || '';
       const from = isMine ? 'You sent this proposal' : `From ${escapeHtml(prop.senderSignature || match.otherUser?.name || 'your match')}`;
       return `
         <div class="deal-proposal ${isMine ? 'is-mine' : ''}">
           <div class="deal-proposal-head">
             <span class="deal-proposal-tag"><i class="ph-fill ph-file-text"></i> Smart Proposal</span>
-            <span class="deal-proposal-status is-${status.toLowerCase()}">${statusLabel}</span>
+            <span class="deal-proposal-status is-${escapeHtml(status.toLowerCase())}">${statusLabel}</span>
           </div>
           <h4>${escapeHtml(prop.title)}</h4>
           <div class="deal-proposal-meta">
@@ -364,6 +378,7 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
         const input = container.querySelector('#dealMessageInput');
         if (input) {
           input.value = btn.getAttribute('data-prompt');
+          if (activeMatch) drafts.set(activeMatch.id, input.value);
           input.focus();
         }
       };
@@ -396,18 +411,22 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
     const form = container.querySelector('#dealChatForm');
     const input = container.querySelector('#dealMessageInput');
     if (form && input) {
+      const matchId = activeMatch.id;
+      input.oninput = () => drafts.set(matchId, input.value);
       form.onsubmit = async (e) => {
         e.preventDefault();
         const text = input.value.trim();
         if (!text || !activeMatch) return;
 
         input.value = '';
+        drafts.delete(matchId);
         try {
-          await store.sendMessage(activeMatch.id, text, 'text');
+          await store.sendMessage(matchId, text, 'text');
         } catch (err) {
           // Give the text back so nothing typed is lost.
           const box = container.querySelector('#dealMessageInput');
-          if (box && !box.value) box.value = text;
+          if (!drafts.get(matchId)) drafts.set(matchId, text);
+          if (activeMatch?.id === matchId && box && !box.value) box.value = text;
           onShowToast("Message didn't send. Check your connection and try again.");
           return;
         }
@@ -533,7 +552,7 @@ export function renderDealRoomPlatform(container, initialMatchId = null, onShowT
         const matchId = btnBlock.getAttribute('data-match-id');
         if (!userId) return;
         const name = activeMatch?.otherUser?.name || 'this user';
-        if (!confirm(`Block ${name}? They will no longer appear in your Explore & Match feed. This won't delete your existing conversation history.`)) return;
+        if (!confirm(`Block ${name}? Their conversation will be removed from your Deal Room.`)) return;
 
         if (store.isRealAccount) {
           try {

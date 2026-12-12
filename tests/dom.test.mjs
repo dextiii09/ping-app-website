@@ -12,6 +12,10 @@ async function mediaKitHarness(view = 'mediaKitPlatform') {
   const user = { id: 'qa', name: 'QA Creator', role: 'INFLUENCER', company: 'QA Studio', talentType: 'INFLUENCER', location: 'Kharar, Punjab', bio: 'QA saved biography. This text must survive an Instagram refresh and an unsaved edit.', tags: ['Food & Café'], handle: 'qa_creator', publicKit: false, avatar: '', settings: { rateCard: {} }, talentDetails: {}, portfolio: [], blockedDates: [], socials: { instagram: 'qa_creator' }, socialStats: { instagramFollowers: '247', updatedAt: Date.now() - 86400000 * 35 } };
   const store = { currentUser: user, getMyApplications: () => [], getOpenBriefsForTalent: () => [], getMatchesForCurrentUser: () => [], subscribe: () => () => {}, removeWorkPhotos: async () => {}, isRealAccount: true };
   let resolveRefresh;
+  let onStoreChange;
+  let scrollTarget;
+  window.HTMLElement.prototype.scrollIntoView = function () { scrollTarget = this.id; };
+  store.subscribe = callback => { onStoreChange = callback; return () => {}; };
   const refresh = new Promise(resolve => { resolveRefresh = resolve; });
   const supabase = { functions: { invoke: () => refresh }, auth: { onAuthStateChange() {} } };
   const storage = new Map();
@@ -30,7 +34,8 @@ async function mediaKitHarness(view = 'mediaKitPlatform') {
   await entry.evaluate();
   const container = document.querySelector('#test');
   const cleanup = view === 'mediaKitPlatform' ? entry.namespace.renderMediaKitPlatform(container, () => {}) : () => {};
-  return { window, document, container, user, store, storage, namespace: entry.namespace, cleanup, resolveRefresh };
+  return { window, document, container, user, store, storage, namespace: entry.namespace, cleanup, resolveRefresh,
+    notify: () => onStoreChange?.(), scrolledTo: () => scrollTarget };
 }
 
 test('Instagram refresh updates audience and print sheet without losing an in-flight edit', async () => {
@@ -87,6 +92,43 @@ test('all talent profile fields render without losing an unsaved bio', async () 
     assert.equal(q('#inputProfBio').value, 'Unsaved bio stays while changing talent type.');
   }
   h.cleanup();
+});
+
+test('Media Kit section shortcuts keep edits and scroll to their controls', async () => {
+  const h = await mediaKitHarness();
+  const bio = h.container.querySelector('#inputProfBio');
+  bio.value = 'Unsaved Media Kit edit';
+  bio.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  const button = h.container.querySelector('#mkSectionNav [data-jump="mkSocial"]');
+  button.dispatchEvent(new h.window.Event('click', { bubbles: true }));
+  assert.equal(h.scrolledTo(), 'mkSocial');
+  assert.equal(h.container.querySelector('#inputProfBio').value, 'Unsaved Media Kit edit');
+  h.cleanup();
+});
+
+test('Deal Room shows campaign and proposal context and keeps a draft across updates', async () => {
+  const h = await mediaKitHarness('dealRoomPlatform');
+  const match = { id: 'match', users: ['qa', 'brand'], otherUser: { id: 'brand', name: 'QA Brand' },
+    messages: [
+      { type: 'system', text: 'Connected for "Café shoot" · ₹2,000 fixed' },
+      { type: 'proposal', id: 'offer', senderId: 'brand', proposalData: { title: 'Café shoot', status: 'PENDING' } }
+    ] };
+  h.store.getMatchesForCurrentUser = () => [match];
+  h.store.loadMessagesForMatch = () => {};
+  h.store.stopMessageSubscription = () => {};
+  const stop = h.namespace.renderDealRoomPlatform(h.container, match.id, () => {});
+  await Promise.resolve();
+  assert.match(h.container.querySelector('.deal-context').textContent, /Café shoot/);
+  assert.match(h.container.querySelector('.deal-context').textContent, /Awaiting reply/);
+  const input = h.container.querySelector('#dealMessageInput');
+  input.value = 'Unsaved message';
+  input.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+  match.messages[1].proposalData.status = 'ACCEPTED';
+  h.notify();
+  await Promise.resolve();
+  assert.match(h.container.querySelector('.deal-context').textContent, /Accepted/);
+  assert.equal(h.container.querySelector('#dealMessageInput').value, 'Unsaved message');
+  stop();
 });
 
 test('Discover suggests a bookable brief and links pending cards to their application', async () => {

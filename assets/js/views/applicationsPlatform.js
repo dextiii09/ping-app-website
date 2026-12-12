@@ -40,7 +40,7 @@ export function renderApplicationsPlatform(container, { onOpenChat, onNavigate, 
       <div class="section-header">
         <div>
           <h1 class="section-title">My <em>applications</em></h1>
-          <p class="section-subtitle">Every campaign you've applied to, and where it stands.</p>
+          <p class="section-subtitle">Track applications and open chats when a brand connects.</p>
         </div>
         <button class="btn-glass" data-go="discover"><i class="ph-bold ph-compass"></i> Browse briefs</button>
       </div>
@@ -53,11 +53,11 @@ export function renderApplicationsPlatform(container, { onOpenChat, onNavigate, 
           <div class="app-empty-actions"><button class="btn-gold" data-go="discover"><i class="ph-bold ph-compass"></i> Browse briefs</button></div>
         </div>
       ` : `
-        <div class="cm-tabs" role="tablist">
+        <div class="cm-tabs" role="tablist" aria-label="Application status">
           ${TABS.map(t => `<button class="cm-tab ${t.id === tab ? 'is-on' : ''}" role="tab" aria-selected="${t.id === tab}" data-tab="${t.id}">${t.label}<b>${apps.filter(t.test).length}</b></button>`).join('')}
         </div>
         ${shown.length ? `<div class="cm-rows">${shown.map(a => row(a, selected)).join('')}</div>`
-          : `<p class="cm-rows-empty">Nothing here right now.</p>`}
+          : `<p class="cm-rows-empty">${{ waiting: 'No applications awaiting a decision.', selected: 'No brand connections yet.', closed: 'No closed applications.' }[current.id]}</p>`}
       `}
     `;
   }
@@ -74,7 +74,7 @@ export function renderApplicationsPlatform(container, { onOpenChat, onNavigate, 
         <div class="cm-row-main">
           <button type="button" class="cm-row-brand cm-brand-link" data-brand="${escapeHtml(b.brandId)}" title="About ${escapeHtml(b.brandName)}">${escapeHtml(b.brandName)}<i class="ph-bold ph-caret-right"></i></button>
           <h3>${escapeHtml(b.title)}</h3>
-          <p class="cm-row-meta">${escapeHtml(b.budget)} fixed · ${escapeHtml(formatWindow(b))} · applied ${escapeHtml(timeAgo(a.createdAt))}</p>
+          <p class="cm-row-meta"><strong>${escapeHtml(b.budget)}</strong><span>${escapeHtml(formatWindow(b))}</span>${a.createdAt ? `<span>Applied ${escapeHtml(timeAgo(a.createdAt))}</span>` : ''}</p>
           ${a.pitch ? `<p class="cm-row-pitch">“${escapeHtml(a.pitch)}”</p>` : ''}
           ${clash ? `<p class="cm-clash-hint"><i class="ph-fill ph-warning"></i>Overlaps with “${escapeHtml(clash.brief.title)}”.</p>` : ''}
         </div>
